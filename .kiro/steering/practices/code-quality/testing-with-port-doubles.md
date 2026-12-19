@@ -78,6 +78,18 @@ A parser test needs an oracle, and the oracle MUST NOT be a second parser. These
 1. You MUST write each vector by hand from the text of the standard, one file per example, named for its section (`req-3.2.1-origin-form.http`, `res-7.1.2-trailers.http`), and index them in `tests/vectors/README.md` with the section each comes from. The expected events are written out by hand in the test (`conformance.rs`) too. No file is produced by, or checked against, a third-party library.
 1. You MUST replay each vector whole, one byte at a time, and with the other direction first, and require the same events each time.
 
+## Network and TLS Tests
+
+These rules cover an Adapter that runs a protocol such as TLS over the transport Port.
+
+1. You MUST run the whole pipeline, TLS included, over the in-memory transport (`MemTransport` with `DuplexStream` streams) in property tests. TLS is a library over a stream, so only the sockets are replaced.
+1. You MUST build a test PKI inside the test crate (`tests/support/mod.rs`) with the certificate generation crate the project already uses, and MUST NOT depend on a certificate file, a system trust store, or a network host. The Adapter under test trusts the test PKI through its in-memory constructor.
+1. You MUST generate a scenario from a model (host, names, ALPN lists, byte sequences, slicing, close order), and use the same model as the oracle for what each peer, the tap double, and the test upstream observe. A second implementation MUST NOT serve as the oracle.
+1. You MUST give an inbound trait a recording double (here `RecordingTap`) that keeps everything it receives in memory with no limit, and variants that panic on the nth call or never drain, so that a test can show that the Adapter never depends on the domain side.
+1. You MUST drive a timeout with `FakeClock::advance` when the Adapter waits through the clock Port, and MUST NOT sleep.
+1. You MUST test real sockets only in a separate `tests/loopback.rs`, bound to `127.0.0.1:0` with the port read back from the listener, and MUST NOT use a fixed port. You MUST wrap every await of a loopback test in a `tokio::time::timeout`, so that a hang fails the test and does not stall CI.
+1. You MUST check at least one scenario of each integration requirement on real sockets and the same scenario on the in-memory transport, so that a difference between the two is a finding about the double.
+
 ## Before and After
 
 ### Failure injection
