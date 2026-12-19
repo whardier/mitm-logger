@@ -542,14 +542,6 @@ dependencies = [
 [[package]]
 name = "mitm-capture"
 version = "0.1.0"
-dependencies = [
- "mitm-http1",
- "mitm-http2",
- "mitm-ports",
- "mitm-record",
- "mitm-sse",
- "mitm-ws",
-]
 
 [[package]]
 name = "mitm-clock"
@@ -583,9 +575,6 @@ version = "0.1.0"
 [[package]]
 name = "mitm-intercept"
 version = "0.1.0"
-dependencies = [
- "mitm-ports",
-]
 
 [[package]]
 name = "mitm-logger"
@@ -612,9 +601,6 @@ dependencies = [
 [[package]]
 name = "mitm-policy"
 version = "0.1.0"
-dependencies = [
- "mitm-ports",
-]
 
 [[package]]
 name = "mitm-ports"
@@ -630,10 +616,6 @@ version = "0.1.0"
 [[package]]
 name = "mitm-spool"
 version = "0.1.0"
-dependencies = [
- "mitm-ports",
- "mitm-record",
-]
 
 [[package]]
 name = "mitm-sse"

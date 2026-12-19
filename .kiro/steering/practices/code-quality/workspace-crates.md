@@ -68,7 +68,7 @@ repository.workspace = true
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.100"
 # No Workspace crate is ever published to crates.io. Every member inherits this.
 publish = false
 ```

@@ -188,10 +188,10 @@ fn split_protocols(value: &Bytes) -> Vec<Bytes> {
             while hi > lo && bytes.get(hi.saturating_sub(1)).copied().is_some_and(is_ows) {
                 hi = hi.saturating_sub(1);
             }
-            if lo < hi {
-                if let Some(item) = slice_bytes(value, lo, hi) {
-                    protocols.push(item);
-                }
+            if lo < hi
+                && let Some(item) = slice_bytes(value, lo, hi)
+            {
+                protocols.push(item);
             }
             if at_end {
                 break;
@@ -1143,15 +1143,14 @@ mod tests {
     fn canonical(events: &[Event], direction: Direction) -> Vec<Event> {
         let mut merged: Vec<Event> = Vec::new();
         for event in events.iter().filter(|e| e.direction() == direction) {
-            if let Event::BodyData(next) = event {
-                if let Some(Event::BodyData(last)) = merged.last_mut() {
-                    if last.message == next.message {
-                        let mut joined = last.data.to_vec();
-                        joined.extend_from_slice(&next.data);
-                        last.data = Bytes::from(joined);
-                        continue;
-                    }
-                }
+            if let Event::BodyData(next) = event
+                && let Some(Event::BodyData(last)) = merged.last_mut()
+                && last.message == next.message
+            {
+                let mut joined = last.data.to_vec();
+                joined.extend_from_slice(&next.data);
+                last.data = Bytes::from(joined);
+                continue;
             }
             merged.push(event.clone());
         }

@@ -44,11 +44,11 @@ fn injected() -> BoxedStrategy<(Exchange, Deviation, bool)> {
                 exchange.request_opts = inject(&mut exchange.request, dev);
             } else {
                 // A response that gains a body must not answer HEAD.
-                if let Some(method) = exchange.request.method() {
-                    if method == b"HEAD" {
-                        exchange.request.start =
-                            support::Message::request("GET", "/", exchange.request.version).start;
-                    }
+                if let Some(method) = exchange.request.method()
+                    && method == b"HEAD"
+                {
+                    exchange.request.start =
+                        support::Message::request("GET", "/", exchange.request.version).start;
                 }
                 exchange.response_opts = inject(&mut exchange.response, dev);
             }

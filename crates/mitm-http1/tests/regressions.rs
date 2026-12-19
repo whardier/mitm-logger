@@ -130,14 +130,13 @@ fn is_error_of(event: &Event, direction: Direction) -> bool {
 fn check_events(events: &[Event]) -> Result<(), String> {
     for direction in [C2S, S2C] {
         let error_at = events.iter().position(|e| is_error_of(e, direction));
-        if let Some(index) = error_at {
-            if events
+        if let Some(index) = error_at
+            && events
                 .iter()
                 .skip(index + 1)
                 .any(|e| e.direction() == direction)
-            {
-                return Err(format!("event of {direction:?} follows its Error"));
-            }
+        {
+            return Err(format!("event of {direction:?} follows its Error"));
         }
         let mut open: Vec<u64> = Vec::new();
         for event in events.iter().filter(|e| e.direction() == direction) {

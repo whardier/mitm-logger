@@ -910,11 +910,11 @@ pub fn inject(msg: &mut Message, deviation: Deviation) -> WireOptions {
         Deviation::MissingReasonPhrase => opts.missing_reason = true,
         Deviation::LeadingEmptyLine => opts.leading_empty_lines = 1,
         Deviation::RepeatedContentLength => {
-            if let Start::Response { status, reason } = &mut msg.start {
-                if bodyless_status(*status) {
-                    *status = 200;
-                    *reason = b"OK".to_vec();
-                }
+            if let Start::Response { status, reason } = &mut msg.start
+                && bodyless_status(*status)
+            {
+                *status = 200;
+                *reason = b"OK".to_vec();
             }
             if !matches!(msg.body, Body::Fixed(_)) {
                 msg.body = Body::Fixed(b"abc".to_vec());
@@ -923,11 +923,11 @@ pub fn inject(msg: &mut Message, deviation: Deviation) -> WireOptions {
             opts.repeat_content_length = true;
         }
         Deviation::WhitespaceBeforeFramingColon => {
-            if let Start::Response { status, reason } = &mut msg.start {
-                if bodyless_status(*status) {
-                    *status = 200;
-                    *reason = b"OK".to_vec();
-                }
+            if let Start::Response { status, reason } = &mut msg.start
+                && bodyless_status(*status)
+            {
+                *status = 200;
+                *reason = b"OK".to_vec();
             }
             // A chunked body keeps Transfer-Encoding; any other body gets
             // Content-Length, so both framing fields are covered.
@@ -1058,14 +1058,14 @@ pub fn run_split(
 pub fn canonical(events: &[Event]) -> Vec<Event> {
     let mut out: Vec<Event> = Vec::with_capacity(events.len());
     for event in events {
-        if let (Event::BodyData(next), Some(Event::BodyData(last))) = (event, out.last_mut()) {
-            if last.message == next.message {
-                let mut merged = Vec::with_capacity(last.data.len() + next.data.len());
-                merged.extend_from_slice(&last.data);
-                merged.extend_from_slice(&next.data);
-                last.data = Bytes::from(merged);
-                continue;
-            }
+        if let (Event::BodyData(next), Some(Event::BodyData(last))) = (event, out.last_mut())
+            && last.message == next.message
+        {
+            let mut merged = Vec::with_capacity(last.data.len() + next.data.len());
+            merged.extend_from_slice(&last.data);
+            merged.extend_from_slice(&next.data);
+            last.data = Bytes::from(merged);
+            continue;
         }
         out.push(event.clone());
     }

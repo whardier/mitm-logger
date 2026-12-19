@@ -55,7 +55,7 @@ If a dependency fits no purpose above, or you cannot tell whether a library prov
 ## Version and Feature Rules
 
 1. You MUST declare every third-party version once, in `[workspace.dependencies]` of the root `Cargo.toml`, and inherit it in members with `name.workspace = true`. A member MUST NOT pin its own version.
-1. You MUST declare first-party crates as path dependencies in `[workspace.dependencies]`, and MUST NOT reference them by version.
+1. You MUST declare first-party crates as path dependencies in `[workspace.dependencies]`, and MUST NOT reference them by version. You MUST add an entry only when a crate depends on it, because cargo's `unused_workspace_dependencies` and `unused_dependencies` lints fail `clippy -D warnings`, and MUST NOT declare a dependency in a manifest before the code uses it.
 1. You MUST set `default-features = false` in the shared table for a crate whose default features reach beyond what the workspace needs, and MUST enable features per member (for example `tokio` with `rt` and `macros` in a domain crate, and `net`, `fs`, `time` in Adapters only).
 1. The one exception to rules 1 and 2 is the `fuzz/` crate, which is outside the Workspace and cannot inherit from `[workspace.dependencies]`. It pins `libfuzzer-sys` with `=` in its own `Cargo.toml`, and names Wire_Crates by path. It adds no other dependency, and `cargo tree` run in `fuzz/` MUST show no Denied_Crate, because `cargo xtask check` does not look there.
 1. You MUST list normal and build dependencies under `dependencies`, and test-only dependencies under `dev-dependencies`.
