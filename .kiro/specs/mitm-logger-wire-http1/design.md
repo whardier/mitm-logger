@@ -72,7 +72,7 @@ flowchart TD
 
 - `mitm-http1` depends on `bytes` and nothing else. It declares `#![forbid(unsafe_code)]` already, and gains the lint block below. Its test code depends on `proptest`.
 - No crate other than `mitm-capture`, and possibly `mitm-intercept` for the first request head, depends on `mitm-http1`. The crate map allows any crate to depend on a Wire_Crate, and the relay spec chooses.
-- The crate has no `tokio` dependency. It never names `std::fs`, `std::net`, `std::time`, or `std::thread`, which the source scan of the foundation spec already checks for Domain_Core crates, and which review checks here.
+- The crate has no `tokio` dependency. It never names `std::fs`, `std::net`, `std::time`, or `std::thread`. `cargo xtask check` does not enforce this for a Wire_Crate: its source scan (`domain-source-scan`) covers only the Domain_Core crates, it checks Wire_Crates only for `#![forbid(unsafe_code)]` (`forbid-unsafe`) and `Instant::now` (`instant-now-only-in-clock`), and it has no rule that limits a Wire_Crate to `bytes`. Review, `cargo tree`, and `dependency-policy.md` enforce those two rules here.
 - The Passive_Parser contract is enforced by steering and by the tests of this spec, not by a trait, as the Key decisions table explains.
 
 ### Lint block
@@ -105,6 +105,7 @@ crates/mitm-http1/
     head.rs                  HeadScanner: request line, status line, header block, trailer block
     body.rs                  BodyDecoder: length, chunked, until-close
     framing.rs               choosing the framing from the head and the paired request
+    print.rs                 print_head, print_chunk, print_trailer (see Pretty printing)
     token.rs                 byte classes of RFC 9110 and RFC 9112
     slice.rs                 checked slicing helpers for Bytes and BytesMut
   tests/
@@ -116,7 +117,6 @@ crates/mitm-http1/
     prop_fields.rs
     prop_framing.rs
     prop_pairing.rs
-    prop_switching.rs
     prop_framing_errors.rs
     prop_anomalies.rs
     prop_truncation.rs
@@ -845,15 +845,16 @@ Thirteen properties remain, numbered 1 to 13.
 | Interim, Upgrade, CONNECT, HTTP/1.0 examples | `crates/mitm-http1/tests/examples.rs` |
 | Fuzz regressions | `crates/mitm-http1/tests/regressions.rs`, `crates/mitm-http1/tests/regressions/*.bin` |
 | Fuzz target | `fuzz/fuzz_targets/http1.rs` |
-| Requirement 3 criterion 3 | `.github/workflows/ci.yml` (existing steps) plus a new fuzz-time step |
+| Requirement 3 criterion 3 | `.github/workflows/ci.yml` (existing steps, which already run on pull requests to `main` and pushes to `main` on four runners) plus a new `fuzz` job. `cargo fuzz` needs a nightly toolchain, so the job installs nightly and `cargo-fuzz` on one Linux runner and runs `cargo fuzz run http1 -- -max_total_time=60` from the repository root. The four-runner matrix is unchanged. |
 
 ### Steering to review or update
 
-Requirement 6 criteria 1 and 2 of the foundation spec call for this when a spec's design.md completes. This spec adds:
+Requirement 6 criteria 1 and 2 of the foundation spec call for steering when a spec's design.md completes, and criterion 3 calls for a review task in tasks.md. State when this design was synced:
 
-| Document | Category | Content |
+| Document | Category | State and remaining work |
 |---|---|---|
-| Passive_Parser contract | `project/` (new) | The `push`/`end` shape, event ownership, per-direction terminal state, anomaly-vs-error distinction, offset convention, and the lint block, so `mitm-http2`, `mitm-ws`, and `mitm-sse` follow the same shape without a shared trait. |
-| Testing with in-memory Port doubles and failure injection | `practices/` (update) | Add the fuzz target layout (`fuzz/` outside the Workspace, one target per crate) and the shared-model pattern for testing a Passive_Parser without a second parser as oracle, as this spec establishes them. |
+| `passive-parser-contract.md` | `project/` | Written with this design. Its Enforcement section says `cargo xtask check` already checks a Wire_Crate's dependency graph, which is not so (see Dependency rules). The review task corrects it and checks every rule against the finished code. |
+| `testing-with-port-doubles.md` | `practices/code-quality/` | It already fixes the `fuzz/` layout (outside the Workspace, one target per crate, assert an invariant). It still says "No target exists yet". The review task updates that sentence and adds the shared-model pattern for testing a Passive_Parser without a second parser as oracle, plus the split and interleaving invariance technique. |
+| `crate-map.md`, `glossary.md` | `project/` | Review only. Change them if the finished code adds a term or changes a layer rule. |
 
-The crate map's note that "steering is written when that spec's design.md is complete" is satisfied by the new Passive_Parser contract document, added alongside this design.
+The crate map's note that the Passive_Parser contract is "written when that spec's design.md was completed" is satisfied by `passive-parser-contract.md`.
