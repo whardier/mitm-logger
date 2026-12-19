@@ -5,7 +5,7 @@ category: project
 tags:
 inclusion: always
 applicableTo:
-version: 1.0.0
+version: 1.1.0
 ---
 
 ## Core Principle
@@ -18,19 +18,20 @@ This document is written against `mitm-http1`, the first parser built to it, and
 
 You MUST follow these rules when writing or changing a Wire_Crate:
 
-1. You MUST give every Wire_Crate parser a `push(direction, input: &[u8], out: &mut Vec<Event>)` method and an `end(direction, out: &mut Vec<Event>)` method, and no other way to feed it bytes.
+1. You MUST give every Wire_Crate parser a `push(&mut self, direction, input: &[u8], out: &mut Vec<Event>)` method and an `end(&mut self, direction, out: &mut Vec<Event>)` method, both returning `()`, and no other way to feed it bytes. `push` appends to `out` and never clears it. `end` marks a direction's input as final, and a second `end` for the same direction does nothing. A parser MAY also expose read-only accessors such as `state(direction)` and `buffered_bytes()`, which are for reporting and tests and are never needed before relaying.
 1. You MUST NOT give a parser type a field that names a socket, a file, a clock, or a channel, and MUST NOT give it an `async` method.
 1. You MUST NOT give a parser method a return type or a side channel that carries bytes meant for a peer. The only output is the `Event` list appended to `out`.
-1. You MUST make every event own its data as `bytes::Bytes`, sliced from a buffer the parser froze itself, so an event outlives the input slice that produced it.
-1. You MUST hold terminal state per direction, not per parser. One direction's error MUST NOT silence the other direction's events, because Requirement 1 criterion 10 requires the same per-direction events whatever the interleaving of the two directions' input.
-1. You MUST emit exactly one `Anomaly` event, carrying the byte offset of the first deviating byte, for an input that deviates from the protocol but still leaves the current message's framing certain, and MUST continue parsing afterward.
-1. You MUST emit exactly one error event, carrying the byte offset of the first offending byte, only when the input leaves the framing of the current message undeterminable, and MUST then enter that direction's terminal state and ignore further input for it.
-1. You MUST preserve header or line bytes exactly as received on an `Anomaly`, including the deviating bytes themselves, rather than normalizing them before they reach the event.
-1. You MUST buffer only what is needed to complete the current line, header block, or frame header, and MUST emit body or payload bytes as they arrive instead of accumulating a whole body or message.
-1. You MUST declare `#![forbid(unsafe_code)]` and deny `unwrap`, `expect`, `panic!`, indexing, `unreachable!`, `todo!`, and `unimplemented!` outside test code, so that no input can panic the parser.
-1. You MUST expose a `buffered_bytes()` method (or equivalent) so a property test can assert the bound of rule 9 directly instead of inferring it from timing.
+1. You MUST make every event own its data as `bytes::Bytes`, so an event outlives the input slice that produced it. A head event slices its `raw` bytes and its fields from a buffer the parser froze itself. A body event copies its bytes out of the input slice (`Bytes::copy_from_slice`), because the parser does not keep body bytes.
+1. You MUST hold terminal state per direction, not per parser. One direction's error MUST NOT silence the other direction's events, because Requirement 1 criterion 10 requires the same per-direction events whatever the interleaving of the two directions' input. A direction that is `Terminal` or `Switched` counts as closed for the other direction's gates, so the other direction never waits on it. When a protocol switch (`Upgrade` or `Tunnel`) stops parsing, the parser MUST move both directions to `Switched`, drop every held byte, and clear every gate, except that a direction that already reported an `Error` MUST stay `Terminal`, so that its error is not hidden by a later switch. A switch response whose own framing is an error emits that `Error`, ends only its own direction, and does not switch the other.
+1. You MUST emit exactly one `Anomaly` event per deviation, carrying the direction, the ordinal of its message, the `AnomalyKind`, and the stream offset of the first deviating byte, for an input that deviates from the protocol but still leaves the current message's framing certain, and MUST continue parsing afterward. Two deviations are two `Anomaly` events.
+1. You MUST emit exactly one error event, carrying the direction, the `ErrorKind`, and the stream offset of the first offending byte, only when the input leaves the framing of the current message undeterminable, and MUST then enter that direction's terminal state and ignore further input and `end` for it. An error event is emitted instead of the head event and the body events of that message. A violation inside the parser itself is reported as `ErrorKind::Internal` and ends the direction the same way, instead of panicking.
+1. You MUST keep the bytes of a deviating head exactly as received, in the head event's `raw` field, including the deviating bytes themselves. An `Anomaly` event carries an offset into that stream, not a copy of the bytes. Parsed fields may be normalized only as `Field` documents (for example, obsolete line folding joins lines with one SP in `value`), and the original line breaks stay in `raw`.
+1. You MUST buffer only what is needed to complete the current line, header block, chunked-body trailer block, or frame header, plus the input a direction holds behind a gate while it waits for the other direction, and MUST emit body or payload bytes as they arrive instead of accumulating a whole body or message. Buffered bytes never exceed the bytes pushed and not yet delivered in events.
+1. You MUST declare `#![forbid(unsafe_code)]` at the crate root and deny the clippy lints `unwrap_used`, `expect_used`, `panic`, `indexing_slicing`, `unreachable`, `todo`, and `unimplemented` there, so that no input can panic the parser. Only `unwrap_used`, `expect_used`, and `indexing_slicing` are allowed back in test code, with `#![cfg_attr(test, allow(...))]`. Arithmetic on offsets uses checked or saturating operations.
+1. You MUST expose a `buffered_bytes()` method (or equivalent) so a property test and the fuzz target can assert the bound of rule 9 directly instead of inferring it from timing.
 1. You MUST NOT make the Interceptor, or any caller, branch on a parser's terminal state before it continues relaying. A parser's `Result`-free API is what makes this automatic: there is no error for a caller to propagate before forwarding bytes.
-1. You MUST test split invariance and interleaving invariance as `proptest` properties: the canonicalized event sequence (merging consecutive body-data events of one message) must not depend on how input is sliced into `push` calls or on the relative order of the two directions' calls.
+1. You MUST test split invariance and interleaving invariance as `proptest` properties: the canonicalized event sequence (merging consecutive body-data events of one message) must not depend on how input is sliced into `push` calls or on the relative order of the two directions' calls and `end` calls. `mitm-http1` has these in `tests/prop_split_invariance.rs` and `tests/prop_interleaving.rs`, and the memory bound in `tests/prop_memory.rs`.
+1. You MUST give every Wire_Crate a `cargo-fuzz` target under `fuzz/fuzz_targets/` that derives the interleaving from the input, and that asserts that `push` and `end` return, that `buffered_bytes()` stays within the bytes pushed, and that no event of a direction follows its `Error`. `mitm-http1` has `fuzz/fuzz_targets/http1.rs`, run by CI as `cargo fuzz run http1`. A failure that fuzzing finds becomes a unit test beside the code, as `switch_keeps_a_direction_that_already_failed_terminal` in `parser.rs` did.
 
 ## Why Anomaly and Error Are Different Events
 
@@ -41,13 +42,15 @@ The two matter because they lead to opposite outcomes for the rest of the connec
 
 The rule that decides which is which: if the parser can still say with certainty where the current message's body starts and ends despite the deviation, it is an anomaly. If the deviation leaves two readings of the framing that disagree, it is an error.
 
+The same input can fall on either side, depending on whether the message has a body. Content-Length together with chunked Transfer-Encoding is `ErrorKind::ContentLengthWithChunked` on a message that carries a body. On a message that never has one (a response to HEAD, a 1xx, 204, or 304 response, or a 2xx response to CONNECT), the framing is certain whatever the headers say, so the same fields are `AnomalyKind::ConflictingFramingHeaders` and parsing goes on. `tests/prop_framing_errors.rs` checks both sides.
+
 ## Enforcement in This Repository
 
 Nothing mechanically checks this contract across crates, because there is no shared trait to implement. It is enforced by:
 
-- `cargo xtask check`'s `forbid-unsafe` and `domain-source-scan`-style rules, which already check a Wire_Crate's `#![forbid(unsafe_code)]` line and its dependency graph (`crate-map.md`).
-- The `clippy::unwrap_used`, `clippy::expect_used`, `clippy::panic`, and `clippy::indexing_slicing` lints, denied at the crate root, caught by `cargo clippy --workspace --all-targets -- -D warnings` in CI.
-- The property tests each Wire_Crate adds for split invariance, interleaving invariance, the never-panics property, and the anomaly-versus-error property, reviewed against this document when a new Wire_Crate's design.md is written.
+- `cargo xtask check` makes two checks that reach a Wire_Crate. `forbid-unsafe` (`xtask/src/manifest.rs`) requires the `#![forbid(unsafe_code)]` line in the crate's library root, and `instant-now-only-in-clock` (`xtask/src/scan.rs`) rejects `Instant::now` outside `mitm-clock`. It does not check a Wire_Crate's dependencies: the rule that a Wire_Crate depends on `bytes` only (and `proptest` in tests) is held by review of its `Cargo.toml` against `crate-map.md`, and the `Denied_Crate` rule by `dependency-policy.md`.
+- The lints of rule 10, denied at the crate root with `#![deny(...)]`, caught by `cargo clippy --workspace --all-targets -- -D warnings` in CI. Nothing checks that a new Wire_Crate declares them, so review does.
+- The property tests each Wire_Crate adds for split invariance, interleaving invariance, the never-panics property, and the anomaly-versus-error property, and the fuzz target of rule 14, reviewed against this document when a new Wire_Crate's design.md is written.
 
 ## Before and After
 
@@ -77,14 +80,38 @@ struct Parser {
     terminal: bool,
 }
 
-// After (crates/mitm-http1/src/parser.rs): each Side tracks its own state.
-struct Parser {
-    client_to_server: Side,
-    server_to_client: Side,
+// After (crates/mitm-http1/src/parser.rs): each Side tracks its own phase.
+pub struct Parser {
+    client: Side,
+    server: Side,
+    requests: VecDeque<RequestInfo>,
 }
 
 struct Side {
-    phase: Phase, // includes Phase::Terminal
+    phase: Phase, // Head, Body, Awaiting, Terminal, or Switched
+    gate: Option<Gate>,
+    deferred: BytesMut,
+    // ...
+}
+```
+
+### A switch keeps an earlier error
+
+```rust
+// Before: a switch marks both directions Switched, so a request direction that
+// already reported an Error is later reported as Switched, and the Error is hidden.
+for side in [&mut self.client, &mut self.server] {
+    side.phase = Phase::Switched;
+}
+
+// After (crates/mitm-http1/src/parser.rs, `Parser::switch`): the fuzz target found
+// this case, and `switch_keeps_a_direction_that_already_failed_terminal` covers it.
+for side in [&mut self.client, &mut self.server] {
+    if !matches!(side.phase, Phase::Terminal) {
+        side.phase = Phase::Switched;
+    }
+    side.gate = None;
+    side.deferred.clear();
 }
 ```
 
@@ -94,28 +121,25 @@ struct Side {
 // Before: any header line with a bare LF instead of CRLF is treated as a parse
 // failure, so a single-LF server (RFC 9112 explicitly tolerates this) can never be
 // captured at all.
-if !line.ends_with(b"\r\n") {
+if !crlf {
     return Err(ParseError::InvalidLineEnding);
 }
 
-// After (crates/mitm-http1/src/head.rs): the framing is still certain, so the
-// deviation is reported and parsing goes on.
-if line.ends_with(b"\n") && !line.ends_with(b"\r\n") {
-    out.push(Event::Anomaly(Anomaly {
-        kind: AnomalyKind::BareLineFeed,
-        offset,
-        ..
-    }));
+// After (crates/mitm-http1/src/head.rs, `HeadScanner::line_end`): the framing is
+// still certain, so the deviation is reported at the LF and scanning goes on.
+if !crlf {
+    self.anomaly(AnomalyKind::BareLineFeed, lf_offset, out);
 }
-// But a body-bearing message with Content-Length *and* chunked Transfer-Encoding
-// has no certain framing, so it is an Error, not an Anomaly:
-if has_content_length && is_chunked {
-    out.push(Event::Error(ParseError {
-        kind: ErrorKind::ContentLengthWithChunked,
-        offset,
-        ..
-    }));
-    self.phase = Phase::Terminal;
+
+// But Content-Length together with a chunked Transfer-Encoding on a message that
+// has a body leaves two framings (crates/mitm-http1/src/framing.rs,
+// `choose_framing`), so it is an error. The caller pushes `Event::Error(error)`,
+// returns `Phase::Terminal`, and emits no head event (`accept_request_head`).
+if ends_in_chunked(&te_fields) {
+    if let Some(first_cl) = cl_fields.first() {
+        let second = first_cl.name_offset.max(first_te.name_offset);
+        return Err(ctx.error(ErrorKind::ContentLengthWithChunked, second));
+    }
 }
 ```
 
@@ -131,10 +155,15 @@ fn feed(&mut self, data: &[u8]) {
     self.buffer.extend_from_slice(data);
 }
 
-// After (crates/mitm-http1/src/body.rs): each push's body bytes become one
-// BodyData event immediately, so buffered_bytes() never grows with body size.
-fn feed(&mut self, data: &[u8], out: &mut Vec<Event>) {
-    out.push(Event::BodyData(BodyData { message, data: Bytes::copy_from_slice(data) }));
+// After (crates/mitm-http1/src/body.rs): each call's body bytes become a BodyData
+// event at once, so only a chunked-body trailer block in progress is ever held.
+out.push(body_data(message, data));
+
+fn body_data(message: MessageRef, data: &[u8]) -> Event {
+    Event::BodyData(BodyData {
+        message,
+        data: Bytes::copy_from_slice(data),
+    })
 }
 ```
 

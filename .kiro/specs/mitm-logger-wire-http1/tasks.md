@@ -318,33 +318,33 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Fail the job on any panic, hang, or out-of-memory result
     - _Requirements: 3.2, 3.3_
 
-- [~] 12. Checkpoint - tests, fuzz target, and the CI command set
+- [x] 12. Checkpoint - tests, fuzz target, and the CI command set
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`, and confirm every test file of the design's Test locations table exists and runs
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 13. Review and update the Development_Steering and the Testing_Steering
-  - [~] 13.1 Review `passive-parser-contract.md` against the finished code
+- [x] 13. Review and update the Development_Steering and the Testing_Steering
+  - [x] 13.1 Review `passive-parser-contract.md` against the finished code
     - Check each of its thirteen rules against `crates/mitm-http1/src` (the `push` and `end` shape, owned `Bytes`, per-direction terminal state, anomaly versus error, offsets, streaming, lint block, `buffered_bytes()`, and the tests)
     - Correct the Enforcement section, which says `cargo xtask check` already checks a Wire_Crate's dependency graph; it checks only `forbid-unsafe` and `instant-now-only-in-clock` for a Wire_Crate
     - Replace the example snippets with the code as built, and record any amendment under `spec-execution.md` ("Specs That Are Expected to Evolve")
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.6, 1.8, 1.10, 1.11_
-  - [~] 13.2 Update `testing-with-port-doubles.md`
+  - [x] 13.2 Update `testing-with-port-doubles.md`
     - Replace "No target exists yet; the wire specs add them" with the real `fuzz/` layout and target name, and add the shared-model pattern (generate a structured message, derive the expected events from it, no second parser as oracle) and the split and interleaving invariance technique, each with a before-and-after example from `crates/mitm-http1`
     - _Requirements: 3.1, 3.2_
-  - [~] 13.3 Review the remaining Development_Steering and Testing_Steering
+  - [x] 13.3 Review the remaining Development_Steering and Testing_Steering
     - Read `crate-map.md`, `glossary.md`, `dependency-policy.md`, `hexagonal-ports-and-adapters.md`, `error-handling-standards.md`, and `workspace-crates.md` against the finished crate, and correct any rule the code shows to be wrong, incomplete, or contradictory, in the same change
     - State in the report which documents were reviewed and which changed
     - _Requirements: 1.1, 1.2, 3.3_
 
-- [ ] 14. Update the README
-  - [~] 14.1 Update `README.md` as `readme-upkeep.md` requires
+- [x] 14. Update the README
+  - [x] 14.1 Update `README.md` as `readme-upkeep.md` requires
     - Spec status table: wire-http1 tasks column matches the Current State line of `spec-execution.md`
     - "What is built today": add the HTTP/1.x passive parser as a library that is not wired into any listener, and change "HTTP/1.x parsing: wire-http1 spec" in the planned list to wiring by the relay and http-capture specs
     - "Workspace layout": add `mitm-http1` to the crates that have code
     - "Build and test": add the fuzz command and the CI `fuzz` job
     - This spec adds no command, flag, setting, file an operator sees, or exit status, so those sections do not change
     - _Requirements: 3.3_
-  - [~] 14.2 Check the README against the code
+  - [x] 14.2 Check the README against the code
     - Run every command that the change added or touched and confirm its output and exit status, read each crate name and path against `Cargo.toml` and `crates/`, and say so in the report if the README was already wrong somewhere and was fixed
     - _Requirements: 3.3_
 

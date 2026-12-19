@@ -682,6 +682,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970061
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663108028
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663213652
       }
     ],
     "13.1 Review `passive-parser-contract.md` against the finished code": [
@@ -689,6 +699,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970063
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663219906
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663356535
       }
     ],
     "13.2 Update `testing-with-port-doubles.md`": [
@@ -696,6 +716,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970065
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663224404
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663357625
       }
     ],
     "13.3 Review the remaining Development_Steering and Testing_Steering": [
@@ -703,6 +733,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970067
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663364482
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663519001
       }
     ],
     "14.1 Update `README.md` as `readme-upkeep.md` requires": [
@@ -710,6 +750,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970069
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663228678
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663358103
       }
     ],
     "14.2 Check the README against the code": [
@@ -717,6 +767,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970071
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663367592
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663518255
       }
     ],
     "15.1 Sync `design.md` to the code as built": [
@@ -893,6 +953,20 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797663074458
+      }
+    ],
+    "14. Update the README": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663518258
+      }
+    ],
+    "13. Review and update the Development_Steering and the Testing_Steering": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663519003
       }
     ]
   }

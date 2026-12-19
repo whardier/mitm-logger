@@ -47,6 +47,8 @@ The general rules behind this map are in `practices/`. This file holds only what
 | `mitm-logger` | Binary | Composition root, command line, configuration, logging, signals |
 | `xtask` | Tooling | `cargo xtask check`: layering, source scan, manifest and gitignore checks |
 
+The `fuzz/` directory at the repository root holds one more crate, `mitm-fuzz`, which has no row in the table because it is not a Workspace member. It has its own `[workspace]` table, its own `Cargo.lock`, and one `cargo-fuzz` target per Wire_Crate (`fuzz/fuzz_targets/http1.rs` for `mitm-http1`). It depends on `libfuzzer-sys` (purpose "test tooling") and on the Wire_Crates it exercises, by path, and on nothing else. `cargo xtask check` reads the Workspace only, so it does not see this crate: a reviewer checks its `Cargo.toml` against this paragraph and runs `cargo tree` in `fuzz/` to look for a Denied_Crate. A new Wire_Crate adds a target here, as `passive-parser-contract.md` requires.
+
 `mitm-record` and `mitm-ports` are counted with the Domain_Core by `xtask`, which keeps the list in `DOMAIN_CRATES` and `ADAPTER_CRATES` of `xtask/src/graph.rs`. Change that list when this table changes.
 
 `mitm-record` is a leaf: `xtask` (`record-dependencies`) allows it `bytes` and nothing else, and it does not depend on `mitm-ports`. The Passive_Parser contract is owned by Requirement 1 of the wire-http1 spec. It is recorded in [Passive Parser Contract](passive-parser-contract.md), written when that spec's design.md was completed, under Requirement 6 criterion 1 of the foundation spec.
