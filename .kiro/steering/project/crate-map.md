@@ -119,3 +119,4 @@ After:  the name is added to the Denied_Crate line of glossary.md and to crate-m
 - [Overview](overview.md) - What MITM Logger is and how its specs are split
 - [Glossary](glossary.md) - The Denied_Crate, Wire_Crate, Domain_Core, and Adapter definitions
 - [CA and Configuration Conventions](ca-and-configuration.md) - The CA file layout and the exit statuses
+- [README Upkeep](readme-upkeep.md) - A change to the crate map updates the Workspace layout in `README.md`

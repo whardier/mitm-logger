@@ -374,6 +374,14 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - _Amends Requirement 2 criteria 1, 3, and 6 (now upheld by steering and review)_
   - [x] A1.4 Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`
 
+- [x] A2. Keep `README.md` current
+  - [x] A2.1 Add `.kiro/steering/project/readme-upkeep.md` (principle, rules, before and after examples) requiring every task that changes user-visible behavior, commands, flags, settings, files, build or test steps, or spec status to update `README.md` before it is marked complete, and add the same rule to the task rules in `.kiro/steering/project/spec-execution.md`
+    - _Requirements: 6.10_
+  - [x] A2.2 Write `README.md` as built so far: purpose and scope, spec status table, supported targets, build and test, `mitm-logger` commands and flags, Config_File and settings, CA layout and trust steps, exit statuses, Workspace layout, and dependency and development rules; status badges are allowed, no image is needed
+    - Every command, flag, path, and status value must be checked against the code
+    - _Requirements: 6.10, 6.11_
+  - [x] A2.3 Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`, and check the README examples by running them
+
 ## Notes
 
 - Tasks within one wave of the dependency graph below do not depend on each other. Execute waves in order.

@@ -109,6 +109,8 @@ Every term written with capitals and underscores, such as Passive_Parser or Batc
 7. THE project SHALL place each new Steering_Document under the Steering_Directory in the existing category directories, and SHALL NOT duplicate or contradict an existing Steering_Document.
 8. WHEN a spec of this project is complete, THE project SHALL have reviewed the Development_Steering and the Testing_Steering for it, and SHALL have a passing CI run of every command in Requirement 1 criterion 10 and of every test that spec adds.
 9. THE project SHALL write each Steering_Document in the form of the existing Steering_Documents: a core principle, enforceable rules, and before-and-after examples taken from this repository's code once it exists.
+10. THE project SHALL keep a `README.md` at the repository root that describes what MITM_Logger does and how to build, configure, and run it as built so far, and SHALL record in a Steering_Document that every task of every spec that changes user-visible behavior, commands, flags, settings, files, build or test steps, or the status of a spec updates `README.md` before that task is marked complete.
+11. WHEN this spec is complete, THE `README.md` SHALL describe the project purpose and scope, the status of each spec, the supported targets, how to build and test, the `mitm-logger` commands and flags, the configuration file and its settings, the CA layout and trust steps, the exit statuses, the Workspace layout, and the dependency and development rules, and MAY carry status badges.
 
 ### Requirement 7: Verification
 

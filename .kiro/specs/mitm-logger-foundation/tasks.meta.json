@@ -1155,6 +1155,49 @@
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797656977499
       }
+    ],
+    "A2.1 Add `.kiro/steering/project/readme-upkeep.md` (principle, rules, before and after examples) requiring every task that changes user-visible behavior, commands, flags, settings, files, build or test steps, or spec status to update `README.md` before it is marked complete, and add the same rule to the task rules in `.kiro/steering/project/spec-execution.md`": [
+      {
+        "executionId": "8ccf13aa-9164-4caa-b22b-9843b744b12b",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797657439898
+      },
+      {
+        "executionId": "8ccf13aa-9164-4caa-b22b-9843b744b12b",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797657493060
+      }
+    ],
+    "A2.2 Write `README.md` as built so far: purpose and scope, spec status table, supported targets, build and test, `mitm-logger` commands and flags, Config_File and settings, CA layout and trust steps, exit statuses, Workspace layout, and dependency and development rules; status badges are allowed, no image is needed": [
+      {
+        "executionId": "8ccf13aa-9164-4caa-b22b-9843b744b12b",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797657501384
+      },
+      {
+        "executionId": "8ccf13aa-9164-4caa-b22b-9843b744b12b",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797657671225
+      }
+    ],
+    "A2.3 Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`, and check the README examples by running them": [
+      {
+        "executionId": "8ccf13aa-9164-4caa-b22b-9843b744b12b",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797657675806
+      },
+      {
+        "executionId": "8ccf13aa-9164-4caa-b22b-9843b744b12b",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797657737697
+      }
+    ],
+    "A2. Keep `README.md` current": [
+      {
+        "executionId": "8ccf13aa-9164-4caa-b22b-9843b744b12b",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797657738336
+      }
     ]
   }
 }

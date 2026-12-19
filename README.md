@@ -1,2 +1,235 @@
-# mitmlogger
-MITM style flow/stream logger
+# MITM Logger
+
+[![CI](https://github.com/whardier/mitm-logger/actions/workflows/ci.yml/badge.svg)](https://github.com/whardier/mitm-logger/actions/workflows/ci.yml)
+[![Release](https://github.com/whardier/mitm-logger/actions/workflows/release.yml/badge.svg)](https://github.com/whardier/mitm-logger/actions/workflows/release.yml)
+
+MITM Logger (`mitm-logger`) is a local TLS-intercepting proxy that is meant to record traffic for selected hosts and write it, as structured extract files, to a spool directory for a separate consumer tool.
+
+**Status: early development. No proxying exists yet.** The sections "Goal" and "Planned" describe the intended system. The section "What is built today" describes what the code does now.
+
+## Goal
+
+This section describes the intended system, not the current code.
+
+- An operator creates a local root certificate authority once, with an explicit command. The proxy loads and reuses it and refuses to start without it. It issues leaf certificates that carry the same names as each upstream server's certificate.
+- Clients reach the proxy as an HTTP proxy (CONNECT and plaintext proxy requests) or as a transparent proxy on any number of listen ports, such as 80 and 443.
+- For hosts on an allow list, the proxy terminates TLS from the client, opens exactly one upstream TLS connection per client connection, and gives the client the protocol the upstream server selected. It relays the decrypted bytes unchanged and captures by parsing a copy. Every other host is tunneled untouched.
+- It captures HTTP/1.0, HTTP/1.1, and HTTP/2 exchanges, WebSocket messages, Server-Sent Events, and per-connection session events.
+- Records are grouped into YAML batch files (optionally zstd-compressed), staged in a temporary area and moved by atomic rename into a ready area grouped by host, record kind, and UTC minute. A separate consumer reads and deletes them.
+- The HTTP/1, HTTP/2 with HPACK, WebSocket, and Server-Sent Events handlers are written in this repository as passive parsers. Third-party HTTP, HTTP/2, HPACK, WebSocket, and MITM proxy libraries are not used.
+
+The full description is in [overview.md](.kiro/steering/project/overview.md).
+
+## Spec status
+
+The work is split into seven specs under `.kiro/specs/mitm-logger-<name>`, built in this order. This table equals the Current State section of [spec-execution.md](.kiro/steering/project/spec-execution.md).
+
+| Spec | requirements.md | design.md | tasks.md |
+|---|---|---|---|
+| foundation | drafted | complete | complete (spec complete) |
+| wire-http1 | drafted | not started | not started |
+| relay | drafted | not started | not started |
+| spool | drafted | not started | not started |
+| http-capture | drafted | not started | not started |
+| ws-sse | drafted | not started | not started |
+| http2 | drafted | not started | not started |
+
+## What is built today
+
+The foundation spec is complete. It delivers the Workspace, the command line, configuration, the root CA, logging, and signal handling.
+
+Built:
+
+- `mitm-logger ca init`, `ca export`, and `ca fingerprint`.
+- `mitm-logger run`, which loads the CA, logs its fingerprint, and waits for SIGINT or SIGTERM. It then exits with status 0.
+- Configuration from flags, a Config_File, and defaults.
+- Log output to standard error, as text or JSON.
+
+Planned, not built:
+
+- Listeners, host selection, TLS interception, and the relay: relay spec.
+- HTTP/1.x parsing: wire-http1 spec.
+- The spool and its file format: spool spec.
+- HTTP capture and plaintext proxying: http-capture spec.
+- WebSocket and Server-Sent Events capture: ws-sse spec.
+- HTTP/2: http2 spec.
+
+`run` therefore opens no sockets and captures nothing.
+
+## Supported targets
+
+CI builds, tests, and checks the executable on these targets ([ci.yml](.github/workflows/ci.yml)), and the release workflow builds one executable per target:
+
+| Operating system | x86_64 | aarch64 |
+|---|---|---|
+| Linux | yes | yes |
+| macOS | yes | yes |
+
+CI also checks that the release executable loads only the operating system's C runtime and system libraries.
+
+## Toolchain
+
+The Workspace uses Rust edition 2024 and declares `rust-version = "1.85"` in [Cargo.toml](Cargo.toml). CI installs the current stable toolchain with `rustfmt` and `clippy`. No CI job builds with 1.85 itself, so that minimum is declared and not tested.
+
+## Build and test
+
+Run these from the repository root:
+
+```sh
+cargo build --workspace
+cargo build --release --package mitm-logger
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --check
+cargo xtask check
+```
+
+`cargo xtask check` is an alias for the `xtask` crate (see [.cargo/config.toml](.cargo/config.toml)). It checks crate layering, the dependency policy, a source scan, and manifest and gitignore rules. CI runs the same commands. The release executable is `target/release/mitm-logger`.
+
+## Commands
+
+```text
+mitm-logger [OPTIONS] [COMMAND]
+```
+
+| Command | Effect |
+|---|---|
+| `run` | Load the root CA and run until SIGINT or SIGTERM. This is the default: a bare `mitm-logger` runs `run`. |
+| `ca init` | Create the root CA at the CA path and print its fingerprint. Fails if a CA already exists there. |
+| `ca export [--format pem\|der] [OUTPUT_FILE]` | Write the CA certificate, never the private key, to `OUTPUT_FILE` or to standard output. The format defaults to `pem`. An existing output file is overwritten. |
+| `ca fingerprint` | Print the SHA-256 fingerprint of the CA certificate. |
+
+Global flags are accepted before or after any subcommand:
+
+| Flag | Setting | Meaning |
+|---|---|---|
+| `--config <FILE>` | none | Path of the Config_File. |
+| `--ca-path <DIR>` | `ca.path` | Directory that holds the CA key and certificate. |
+| `--log-level <LEVEL>` | `log.level` | `error`, `warn`, `info`, `debug`, or `trace`. |
+| `--log-format <FORMAT>` | `log.format` | `text` or `json`. |
+
+`-h`, `--help`, `-V`, and `--version` are also accepted. Every subcommand has its own `--help`.
+
+Results go to standard output. Errors and log entries go to standard error. Nothing is written to standard output on failure.
+
+## Configuration
+
+Each setting resolves as flag, then Config_File, then default.
+
+| Setting | Config_File key | Flag | Default | Valid values |
+|---|---|---|---|---|
+| CA path | `ca.path` | `--ca-path` | `<user config dir>/mitm-logger/ca` | An absolute, non-empty path |
+| Log level | `log.level` | `--log-level` | `info` | `error`, `warn`, `info`, `debug`, `trace` |
+| Log format | `log.format` | `--log-format` | `text` | `text`, `json` |
+
+The user config dir is `$XDG_CONFIG_HOME/mitm-logger`, or `$HOME/.config/mitm-logger` when `XDG_CONFIG_HOME` is unset or empty.
+
+The Config_File is TOML. It is read from `--config`, or from `<user config dir>/mitm-logger/config.toml`. A missing file at the default path means no file. A missing file named by `--config` is an error. Unknown keys are rejected.
+
+```toml
+[ca]
+path = "/home/alice/.config/mitm-logger/ca"
+
+[log]
+level = "debug"
+format = "json"
+```
+
+Every value is validated before the CA is loaded, including a Config_File value that a flag overrides. An invalid value is reported as `invalid setting <setting> = "<value>": <reason>` and exits with status 2.
+
+## Root CA
+
+Create the CA once, then use it. `run`, `ca export`, and `ca fingerprint` never create, repair, or change a CA, and `ca init` never replaces one.
+
+```sh
+mitm-logger ca init
+mitm-logger ca fingerprint
+mitm-logger ca export ca-cert.pem
+```
+
+`ca init` and `ca fingerprint` print the fingerprint: the SHA-256 hash of the DER encoding of the certificate, as 64 lowercase hexadecimal characters. The certificate is a self-signed EC certificate with the subject `CN=MITM Logger Local CA`, valid for 10 years.
+
+The CA directory is the CA path:
+
+```text
+<ca path>/            mode 0700
+  ca-key.pem          mode 0600   private key
+  ca-cert.pem         mode 0644   self-signed certificate
+```
+
+`mitm-logger` refuses to load a key file that grants any permission to group or other users, and it leaves the mode unchanged. It reports a missing CA, a half-present CA, an unreadable file, a key that does not match the certificate, and an expired certificate, each with the CA path, and it names `mitm-logger ca init` when no CA exists. The private key is never exported, logged, or printed.
+
+### Trusting the root certificate
+
+These steps are generic suggestions and have not been tested by this project. Adjust them to your system. Trust the certificate only on machines you control, and compare the fingerprint first: the output of `openssl x509 -in ca-cert.pem -noout -fingerprint -sha256` is the same hash, written in uppercase with colons. Anyone who holds `ca-key.pem` can impersonate any site to a machine that trusts this certificate.
+
+macOS, system keychain:
+
+```sh
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ca-cert.pem
+```
+
+Debian and Ubuntu:
+
+```sh
+sudo cp ca-cert.pem /usr/local/share/ca-certificates/mitm-logger-ca.crt
+sudo update-ca-certificates
+```
+
+Fedora and RHEL:
+
+```sh
+sudo cp ca-cert.pem /etc/pki/ca-trust/source/anchors/mitm-logger-ca.pem
+sudo update-ca-trust
+```
+
+Some applications, such as Firefox and Java, keep their own trust store and need the certificate imported there.
+
+## Exit statuses
+
+| Status | Meaning |
+|---|---|
+| 0 | Success, or graceful shutdown after SIGINT or SIGTERM |
+| 1 | CA error, output error, or any other runtime error |
+| 2 | Invalid setting, unreadable or invalid Config_File, or a command-line usage error |
+| 130 | A second SIGINT or SIGTERM during shutdown; the shutdown is abandoned |
+
+## Workspace layout
+
+Every crate has one layer. Wire crates know only bytes, the Domain_Core knows the Ports, Adapters implement Ports, and only the binary connects them. Only `mitm-ports`, `mitm-ca`, `mitm-fs`, `mitm-clock`, `mitm-testkit`, `mitm-logger`, and `xtask` have code today. The other crates are empty placeholders until their specs are built.
+
+| Crate | Layer | Role |
+|---|---|---|
+| `mitm-http1` | Wire crate | HTTP/1.0 and HTTP/1.1 passive parser |
+| `mitm-http2` | Wire crate | HTTP/2 frames and HPACK passive parser |
+| `mitm-ws` | Wire crate | WebSocket frame passive parser |
+| `mitm-sse` | Wire crate | Server-Sent Events splitter |
+| `mitm-ports` | Domain core | The Port traits: clock, filesystem, transport |
+| `mitm-record` | Domain core | Every Record type |
+| `mitm-capture` | Domain core | Capture engine |
+| `mitm-spool` | Domain core | Spool writer |
+| `mitm-policy` | Domain core | Host filter and redactor |
+| `mitm-ca` | Adapter | Root CA creation, loading, export, fingerprint |
+| `mitm-fs` | Adapter | The real filesystem Port |
+| `mitm-clock` | Adapter | The system clock Port |
+| `mitm-intercept` | Adapter | Interceptor |
+| `mitm-testkit` | Test doubles | In-memory Ports |
+| `mitm-logger` | Binary | Command line, configuration, logging, signals |
+| `xtask` | Tooling | `cargo xtask check` |
+
+The authoritative map is [crate-map.md](.kiro/steering/project/crate-map.md).
+
+## Dependency and development rules
+
+The rules live in the steering documents. This README does not copy them.
+
+- Denied crates, crate layering, and where Adapters are built: [crate-map.md](.kiro/steering/project/crate-map.md) and [dependency-policy.md](.kiro/steering/practices/code-quality/dependency-policy.md).
+- CA files and configuration conventions: [ca-and-configuration.md](.kiro/steering/project/ca-and-configuration.md).
+- Ports and Adapters: [hexagonal-ports-and-adapters.md](.kiro/steering/practices/code-quality/hexagonal-ports-and-adapters.md).
+- Terms: [glossary.md](.kiro/steering/project/glossary.md).
+- Spec order and gates: [spec-execution.md](.kiro/steering/project/spec-execution.md).
+- Keeping this README current: [readme-upkeep.md](.kiro/steering/project/readme-upkeep.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

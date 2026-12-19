@@ -103,6 +103,7 @@ This Steering_Document describes a moving state, so keeping it current is part o
 - When an open decision is made, remove it from Current State.
 - When a spec is added, append it under "Adding a New Spec". When the user reorders, splits, or merges specs, update Order of Execution, Current State, and the Specs section of `overview.md` in the same commit, leaving complete specs in place.
 - When work shows that a rule here is wrong or missing, correct the rule before the task that showed it is marked complete, as Requirement 6 of the foundation spec requires.
+- **README upkeep.** When Current State changes, change the spec-status table of `README.md` to match in the same commit, as `readme-upkeep.md` requires.
 - When every spec is complete, keep Order of Execution as the record of what was built and in what order; new specs continue to be appended to it.
 
 ## Task Generation Overrides
@@ -110,6 +111,7 @@ This Steering_Document describes a moving state, so keeping it current is part o
 The generic `tasks-md-structure.md` template is a managed file and is not edited here. For MITM Logger specs, these project rules override it where they differ:
 
 - **Property and verification tests are required.** A property test that a design.md lists as a correctness property, and any test that a spec's Verification requirement names, is a required task with no `*`. Only tests beyond those may be optional. The template's "property tests are optional for MVP" principle does not apply.
+- **A README step is required.** Every generated tasks.md includes a task, or a step in each task, that updates `README.md` for any change to user-visible behavior, commands, flags, settings, files, build or test steps, supported targets, or spec status, and checks it against the code as `readme-upkeep.md` states. A task of that kind is not marked complete until the README matches the code.
 - **Shell commands use the session's shell tools.** The project runs on Linux with zsh. Ignore the template's `controlPwshProcess` and `executePwsh` wording, and follow `local/shell-command-compatibility.md`.
 
 ## Examples
@@ -157,3 +159,4 @@ After:  the mismatch is reported; the code is fixed to 3, or the user is asked t
 
 - [Overview](overview.md) - What MITM Logger is and how its specs are split
 - [Glossary](glossary.md) - Every MITM Logger term
+- [README Upkeep](readme-upkeep.md) - When a task must update `README.md`, and how the README mirrors Current State
