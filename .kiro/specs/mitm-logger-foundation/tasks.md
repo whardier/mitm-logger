@@ -389,6 +389,11 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - _Requirements: 6.10, 6.12_
   - [x] A3.3 Prove the workflow: create a branch with these changes, push it, open a pull request with `gh`, and confirm the CI checks run on it; report the result and the settings the user must apply
 
+- [x] A4. Spec work always goes through a pull request; other changes may go to `main`
+  - [x] A4.1 Update `trunk-based-development.md`, the PR template, and the README Contributing section for Requirement 6 criterion 13: spec work always through a pull request, other small changes may be pushed directly when the maintainer chooses, branch protection optional, auto-merge enabled in the repository but agents merge or enable auto-merge only when the user asks
+    - _Requirements: 6.12, 6.13_
+  - [x] A4.2 Sync the foundation `design.md` steering table and coverage table, and check the README and `spec-execution.md` for statements that contradict criterion 13
+
 ## Notes
 
 - Tasks within one wave of the dependency graph below do not depend on each other. Execute waves in order.

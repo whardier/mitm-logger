@@ -1241,6 +1241,37 @@
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797658197267
       }
+    ],
+    "A4.1 Update `trunk-based-development.md`, the PR template, and the README Contributing section for Requirement 6 criterion 13: spec work always through a pull request, other small changes may be pushed directly when the maintainer chooses, branch protection optional, auto-merge enabled in the repository but agents merge or enable auto-merge only when the user asks": [
+      {
+        "executionId": "b9211d0d-714b-46b3-8ff7-72cc4ddea074",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797706418804
+      },
+      {
+        "executionId": "b9211d0d-714b-46b3-8ff7-72cc4ddea074",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797706456319
+      }
+    ],
+    "A4.2 Sync the foundation `design.md` steering table and coverage table, and check the README and `spec-execution.md` for statements that contradict criterion 13": [
+      {
+        "executionId": "b9211d0d-714b-46b3-8ff7-72cc4ddea074",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797706459695
+      },
+      {
+        "executionId": "b9211d0d-714b-46b3-8ff7-72cc4ddea074",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797706485912
+      }
+    ],
+    "A4. Spec work always goes through a pull request; other changes may go to `main`": [
+      {
+        "executionId": "b9211d0d-714b-46b3-8ff7-72cc4ddea074",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797706485919
+      }
     ]
   }
 }
