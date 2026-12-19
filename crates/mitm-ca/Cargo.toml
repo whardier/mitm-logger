@@ -1,0 +1,21 @@
+[package]
+name = "mitm-ca"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+mitm-ports.workspace = true
+pem.workspace = true
+rcgen.workspace = true
+sha2.workspace = true
+time.workspace = true
+x509-parser.workspace = true
+
+[dev-dependencies]
+mitm-testkit.workspace = true
+proptest.workspace = true
+tokio = { workspace = true, features = ["rt", "macros"] }

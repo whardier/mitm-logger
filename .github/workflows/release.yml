@@ -1,0 +1,136 @@
+# Release. Implements Requirement 1 criteria 8 and 15 of the foundation spec: one executable per
+# supported target, distributed only as GitHub release assets. No step publishes to a crate
+# registry; `publish = false` in the root Cargo.toml also prevents it (criterion 12).
+#
+# Push a tag of the form vMAJOR.MINOR.PATCH, optionally with a pre-release suffix such as
+# -rc.1. The tag must equal the workspace version, so bump the version first.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: Linux x86_64
+            os: ubuntu-24.04
+            platform: linux
+            target: linux-x86_64
+          - name: Linux aarch64
+            os: ubuntu-24.04-arm
+            platform: linux
+            target: linux-aarch64
+          - name: macOS x86_64
+            os: macos-15-intel
+            platform: macos
+            target: macos-x86_64
+          - name: macOS aarch64
+            os: macos-15
+            platform: macos
+            target: macos-aarch64
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Never reuse or overwrite a version: the tag has to match the version in Cargo.toml.
+      - name: Check tag matches workspace version
+        run: |
+          crate_version="$(cargo pkgid --package mitm-logger | awk -F'[#@]' '{ print $NF }')"
+          tag_version="${GITHUB_REF_NAME#v}"
+          printf 'tag=%s crate=%s\n' "$tag_version" "$crate_version"
+          if [ "$tag_version" != "$crate_version" ]; then
+            printf 'tag %s does not match workspace version %s\n' "$GITHUB_REF_NAME" "$crate_version"
+            exit 1
+          fi
+
+      - name: Release build of mitm-logger
+        run: cargo build --release --locked --package mitm-logger
+
+      # Requirement 1 criterion 9: the executable may load only the operating system's C runtime
+      # and system libraries.
+      - name: Link check (Linux)
+        if: matrix.platform == 'linux'
+        run: |
+          bin=target/release/mitm-logger
+          ldd "$bin" | tee link-report.txt
+          awk '
+            /statically linked|not a dynamic executable/ { next }
+            {
+              name = $1
+              sub(".*/", "", name)
+              if (name ~ /^(linux-vdso|linux-gate)\.so/) next
+              if (name ~ /^ld-linux.*\.so/ || name ~ /^ld-[0-9.]+\.so/) next
+              if (name ~ /^(libc|libm|libdl|libpthread|librt|libutil|libgcc_s)\.so/) next
+              printf "unexpected shared library: %s\n", $0
+              bad = 1
+            }
+            END { exit bad }
+          ' link-report.txt
+
+      - name: Link check (macOS)
+        if: matrix.platform == 'macos'
+        run: |
+          bin=target/release/mitm-logger
+          otool -L "$bin" | tee link-report.txt
+          awk '
+            NR == 1 { next }
+            $1 ~ /^\/usr\/lib\// { next }
+            $1 ~ /^\/System\/Library\// { next }
+            { printf "unexpected shared library: %s\n", $0; bad = 1 }
+            END { exit bad }
+          ' link-report.txt
+
+      - name: Smoke test
+        run: target/release/mitm-logger --help
+
+      - name: Name the executable
+        run: |
+          mkdir -p dist
+          cp target/release/mitm-logger "dist/mitm-logger-${GITHUB_REF_NAME}-${{ matrix.target }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mitm-logger-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: mitm-logger-*
+          merge-multiple: true
+
+      - name: List assets
+        run: ls -l dist
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

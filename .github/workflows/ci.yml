@@ -1,0 +1,103 @@
+# Continuous integration. Implements Requirement 1 criteria 8, 9, and 10, Requirement 2 criterion 2,
+# and Requirement 7 criterion 3 of the foundation spec.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ci:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86_64
+            os: ubuntu-24.04
+            platform: linux
+          - name: Linux aarch64
+            os: ubuntu-24.04-arm
+            platform: linux
+          - name: macOS x86_64
+            os: macos-15-intel
+            platform: macos
+          - name: macOS aarch64
+            os: macos-15
+            platform: macos
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: cargo fmt --check
+        run: cargo fmt --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: cargo build
+        run: cargo build --workspace
+
+      - name: cargo test
+        run: cargo test --workspace
+
+      - name: cargo deny check bans
+        run: cargo deny check bans
+
+      - name: cargo xtask check
+        run: cargo xtask check
+
+      - name: Release build of mitm-logger
+        run: cargo build --release --package mitm-logger
+
+      # Requirement 1 criterion 9: the executable may load only the operating system's C runtime
+      # and system libraries.
+      - name: Link check (Linux)
+        if: matrix.platform == 'linux'
+        run: |
+          bin=target/release/mitm-logger
+          ldd "$bin" | tee link-report.txt
+          awk '
+            /statically linked|not a dynamic executable/ { next }
+            {
+              name = $1
+              sub(".*/", "", name)
+              if (name ~ /^(linux-vdso|linux-gate)\.so/) next
+              if (name ~ /^ld-linux.*\.so/ || name ~ /^ld-[0-9.]+\.so/) next
+              if (name ~ /^(libc|libm|libdl|libpthread|librt|libutil|libgcc_s)\.so/) next
+              printf "unexpected shared library: %s\n", $0
+              bad = 1
+            }
+            END { exit bad }
+          ' link-report.txt
+
+      - name: Link check (macOS)
+        if: matrix.platform == 'macos'
+        run: |
+          bin=target/release/mitm-logger
+          otool -L "$bin" | tee link-report.txt
+          awk '
+            NR == 1 { next }
+            $1 ~ /^\/usr\/lib\// { next }
+            $1 ~ /^\/System\/Library\// { next }
+            { printf "unexpected shared library: %s\n", $0; bad = 1 }
+            END { exit bad }
+          ' link-report.txt

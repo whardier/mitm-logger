@@ -1,0 +1,11 @@
+[package]
+name = "mitm-ports"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+tokio = { workspace = true, features = ["io-util", "sync", "rt", "macros"] }
