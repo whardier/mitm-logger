@@ -294,6 +294,9 @@ pub struct WireOptions {
     /// With `auto_framing`, write the Content-Length field twice
     /// (`RepeatedContentLength`).
     pub repeat_content_length: bool,
+    /// With `auto_framing`, write one SP before the colon of each framing field
+    /// (`WhitespaceBeforeColon` per field). Only on a message that has a body.
+    pub space_before_framing_colon: bool,
 }
 
 /// One anomaly the writer injected. `offset` is relative to the start of the wire.
@@ -429,7 +432,7 @@ pub fn write_message(msg: &Message, opts: &WireOptions) -> Wire {
     for (index, field) in framing_fields(msg, opts).iter().enumerate() {
         let repeated = index > 0 && field.name == b"Content-Length";
         let mark = repeated.then_some(AnomalyKind::RepeatedContentLength);
-        write_field(&mut w, field, FieldWire::default(), mark);
+        write_field(&mut w, field, framing_style(opts), mark);
     }
     w.eol(opts.end_bare_lf);
     let head_end = w.pos();
@@ -504,9 +507,17 @@ pub fn expected_fields(msg: &Message, opts: &WireOptions) -> Vec<Field> {
     out.extend(
         framing_fields(msg, opts)
             .iter()
-            .map(|f| event_field(f, FieldWire::default())),
+            .map(|f| event_field(f, framing_style(opts))),
     );
     out
+}
+
+/// How `auto_framing` fields are written: as `opts` says, never folded or bare LF.
+fn framing_style(opts: &WireOptions) -> FieldWire {
+    FieldWire {
+        space_before_colon: opts.space_before_framing_colon,
+        ..FieldWire::default()
+    }
 }
 
 fn anomaly_event(direction: Direction, ordinal: u64, base: u64, mark: Mark) -> Event {
@@ -829,6 +840,9 @@ pub enum Deviation {
     /// Requests only.
     LeadingEmptyLine,
     RepeatedContentLength,
+    /// One SP before the colon of the Content-Length or Transfer-Encoding field
+    /// that frames the message (`WhitespaceBeforeColon`), on a message with a body.
+    WhitespaceBeforeFramingColon,
 }
 
 impl Deviation {
@@ -836,7 +850,9 @@ impl Deviation {
         match self {
             Deviation::BareLineFeed => AnomalyKind::BareLineFeed,
             Deviation::ObsoleteLineFolding => AnomalyKind::ObsoleteLineFolding,
-            Deviation::WhitespaceBeforeColon => AnomalyKind::WhitespaceBeforeColon,
+            Deviation::WhitespaceBeforeColon | Deviation::WhitespaceBeforeFramingColon => {
+                AnomalyKind::WhitespaceBeforeColon
+            }
             Deviation::InvalidFieldValueOctet => AnomalyKind::InvalidFieldValueOctet,
             Deviation::MissingReasonPhrase => AnomalyKind::MissingReasonPhrase,
             Deviation::LeadingEmptyLine => AnomalyKind::LeadingEmptyLine,
@@ -855,8 +871,9 @@ impl Deviation {
 
 /// Adds exactly one occurrence of `deviation` to `msg` and returns the options that
 /// write it. Fields-based deviations append a dedicated field `X-Dev` as the last
-/// entry of `msg.fields`. `RepeatedContentLength` makes the body `Fixed` and a
-/// bodyless response status 200, so pair a response with a request that is not
+/// entry of `msg.fields`. `RepeatedContentLength` and
+/// `WhitespaceBeforeFramingColon` make the body `Fixed` (or keep a chunked one) and
+/// a bodyless response status 200, so pair a response with a request that is not
 /// HEAD. `deviation` must satisfy `applies_to(msg.is_request())`.
 pub fn inject(msg: &mut Message, deviation: Deviation) -> WireOptions {
     assert!(deviation.applies_to(msg.is_request()));
@@ -904,6 +921,21 @@ pub fn inject(msg: &mut Message, deviation: Deviation) -> WireOptions {
             }
             msg.auto_framing = true;
             opts.repeat_content_length = true;
+        }
+        Deviation::WhitespaceBeforeFramingColon => {
+            if let Start::Response { status, reason } = &mut msg.start {
+                if bodyless_status(*status) {
+                    *status = 200;
+                    *reason = b"OK".to_vec();
+                }
+            }
+            // A chunked body keeps Transfer-Encoding; any other body gets
+            // Content-Length, so both framing fields are covered.
+            if !matches!(msg.body, Body::Fixed(_) | Body::Chunked { .. }) {
+                msg.body = Body::Fixed(b"abc".to_vec());
+            }
+            msg.auto_framing = true;
+            opts.space_before_framing_colon = true;
         }
     }
     opts
@@ -1178,6 +1210,7 @@ pub fn options(tolerant: bool) -> BoxedStrategy<WireOptions> {
                 leading_empty_lines: leading,
                 missing_reason: missing,
                 repeat_content_length: repeat,
+                space_before_framing_colon: false,
             },
         )
         .boxed()
@@ -1340,6 +1373,7 @@ pub fn deviation(is_request: bool) -> BoxedStrategy<Deviation> {
         Deviation::MissingReasonPhrase,
         Deviation::LeadingEmptyLine,
         Deviation::RepeatedContentLength,
+        Deviation::WhitespaceBeforeFramingColon,
     ];
     let applicable: Vec<Deviation> = all
         .into_iter()
@@ -1730,6 +1764,43 @@ mod tests {
                 offset: find(&wire.bytes, b" :") as u64,
             })
         );
+    }
+
+    #[test]
+    fn space_before_a_framing_colon_is_marked_at_the_space_and_kept_in_the_fields() {
+        let mut msg = Message::request("POST", "/", Version::Http11);
+        let opts = inject(&mut msg, Deviation::WhitespaceBeforeFramingColon);
+        let wire = write_message(&msg, &opts);
+        assert_eq!(
+            wire.bytes,
+            b"POST / HTTP/1.1\r\nContent-Length : 3\r\n\r\nabc".to_vec()
+        );
+        assert_eq!(
+            wire.marks,
+            vec![Mark {
+                kind: AnomalyKind::WhitespaceBeforeColon,
+                offset: find(&wire.bytes, b" :") as u64,
+            }]
+        );
+        let fields = expected_fields(&msg, &opts);
+        assert_eq!(fields[0].name.as_ref(), b"Content-Length ");
+
+        let mut chunked = Message::response(200, "OK", Version::Http11).with_body(Body::Chunked {
+            chunks: vec![b"ab".to_vec()],
+            trailers: Vec::new(),
+        });
+        let opts = inject(&mut chunked, Deviation::WhitespaceBeforeFramingColon);
+        let wire = write_message(&chunked, &opts);
+        assert!(
+            wire.bytes
+                .starts_with(b"HTTP/1.1 200 OK\r\nTransfer-Encoding : chunked\r\n")
+        );
+        assert_eq!(wire.marks.len(), 1);
+
+        // A bodyless status becomes 200 so that the field frames a body.
+        let mut bodyless = Message::response(204, "No Content", Version::Http11);
+        inject(&mut bodyless, Deviation::WhitespaceBeforeFramingColon);
+        assert_eq!(bodyless.status(), Some(200));
     }
 
     #[test]

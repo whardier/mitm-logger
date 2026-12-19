@@ -1572,17 +1572,101 @@ mod tests {
     }
 
     #[test]
-    fn body_bearing_response_whitespace_before_a_framing_colon_is_only_an_error() {
-        let (_, out) = push_all(&[
-            (C, b"GET /a HTTP/1.1\r\nHost: h\r\n\r\n"),
-            (S, b"HTTP/1.1 200 OK\r\nContent-Length : 5\r\n\r\n"),
-        ]);
-        let server = canonical(&out, S);
-        assert!(!server.iter().any(
-            |e| matches!(e, Event::Anomaly(a) if a.kind == AnomalyKind::WhitespaceBeforeColon)
+    fn body_bearing_response_whitespace_before_a_framing_colon_is_framed_once() {
+        let request: &[u8] = b"GET /a HTTP/1.1\r\nHost: h\r\n\r\n";
+        let response: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length : 2\r\n\r\nhi";
+        for order in [[(C, request), (S, response)], [(S, response), (C, request)]] {
+            let (_, out) = push_all(&order);
+            let server = canonical(&out, S);
+            assert!(!out.iter().any(|e| matches!(e, Event::Error(_))));
+            assert_eq!(whitespace_anomaly_offsets(&server), vec![17 + 14]);
+            assert!(server.iter().any(
+                |e| matches!(e, Event::BodyStart(b) if b.framing == BodyFraming::ContentLength(2))
+            ));
+        }
+    }
+
+    fn whitespace_anomaly_offsets(events: &[Event]) -> Vec<u64> {
+        events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Anomaly(a) if a.kind == AnomalyKind::WhitespaceBeforeColon => Some(a.offset),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn push_bytewise(
+        parser: &mut Parser,
+        direction: Direction,
+        bytes: &[u8],
+        out: &mut Vec<Event>,
+    ) {
+        for b in bytes {
+            parser.push(direction, std::slice::from_ref(b), out);
+        }
+    }
+
+    #[test]
+    fn request_with_whitespace_before_content_length_colon_is_framed_bytewise() {
+        let request: &[u8] = b"POST /a HTTP/1.1\r\nContent-Length : 5\r\n\r\nhello";
+        let mut parser = Parser::new();
+        let mut out = Vec::new();
+        push_bytewise(&mut parser, C, request, &mut out);
+        let client = canonical(&out, C);
+        assert!(!client.iter().any(|e| matches!(e, Event::Error(_))));
+        // The request line is 18 bytes and the name 14, so the space is at 32.
+        assert_eq!(whitespace_anomaly_offsets(&client), vec![32]);
+        let head = client.iter().find_map(|e| match e {
+            Event::RequestHead(h) => Some(h),
+            _ => None,
+        });
+        assert!(head.is_some_and(|h| {
+            h.fields[0].name.as_ref() == b"Content-Length "
+                && h.raw.as_ref() == &request[..request.len() - 5]
+        }));
+        assert!(client.iter().any(
+            |e| matches!(e, Event::BodyStart(b) if b.framing == BodyFraming::ContentLength(5))
         ));
+        let body: Vec<u8> = client
+            .iter()
+            .filter_map(|e| match e {
+                Event::BodyData(d) => Some(d.data.to_vec()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        assert_eq!(body, b"hello");
+        assert!(matches!(client.last(), Some(Event::BodyEnd(_))));
+    }
+
+    #[test]
+    fn request_with_whitespace_before_transfer_encoding_colon_is_chunked_bytewise() {
+        let request: &[u8] =
+            b"POST /a HTTP/1.1\r\nTransfer-Encoding : chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n";
+        let mut parser = Parser::new();
+        let mut out = Vec::new();
+        push_bytewise(&mut parser, C, request, &mut out);
+        let client = canonical(&out, C);
+        assert!(!client.iter().any(|e| matches!(e, Event::Error(_))));
+        assert_eq!(whitespace_anomaly_offsets(&client), vec![35]);
+        assert!(
+            client
+                .iter()
+                .any(|e| matches!(e, Event::BodyStart(b) if b.framing == BodyFraming::Chunked))
+        );
+        assert!(matches!(client.last(), Some(Event::BodyEnd(_))));
+    }
+
+    #[test]
+    fn http10_transfer_encoding_with_whitespace_still_ends_the_direction() {
+        let (_, out) = push_all(&[(
+            C,
+            b"POST /a HTTP/1.0\r\nTransfer-Encoding : chunked\r\n\r\n",
+        )]);
+        let client = canonical(&out, C);
         assert!(matches!(
-            server.last(),
+            client.last(),
             Some(Event::Error(e)) if e.kind == ErrorKind::AmbiguousFramingField
         ));
     }

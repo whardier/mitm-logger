@@ -6,6 +6,11 @@
 //! an offset at the first byte of the deviation, the direction stays `Active`, and
 //! the head event that follows carries the field or line exactly as received.
 //!
+//! A second property covers whitespace before the colon of a Content-Length or
+//! Transfer-Encoding field on a body-bearing message: the field still frames the
+//! message, it is reported as one anomaly, its bytes stay as received, and
+//! the events do not depend on how the input is split.
+//!
 //! **Validates: Requirements 1.11, 2.11, 2.13**
 
 mod support;
@@ -13,8 +18,8 @@ mod support;
 use mitm_http1::{Direction, DirectionState, Event};
 use proptest::prelude::*;
 use support::{
-    C2S, Conversation, Deviation, Exchange, S2C, canonical, deviation, exchange, inject, render,
-    run_steps, whole_steps, write_message,
+    BOTH, C2S, Conversation, Deviation, Exchange, S2C, canonical, canonical_by_direction, cuts,
+    deviation, exchange, inject, order, render, run_split, run_steps, whole_steps, write_message,
 };
 
 fn anomalies(events: &[Event], direction: Direction) -> Vec<(mitm_http1::AnomalyKind, u64)> {
@@ -108,5 +113,55 @@ proptest! {
         let (got_client, got_server) = support::canonical_by_direction(&run.events);
         prop_assert_eq!(got_client, want_client);
         prop_assert_eq!(got_server, want_server);
+    }
+
+    /// **Feature: mitm-logger-wire-http1, Property 10: Tolerated deviations are
+    /// reported as anomalies that preserve the original bytes, and parsing continues**
+    ///
+    /// `Content-Length : n` and `Transfer-Encoding : chunked` on a message with a
+    /// body: one anomaly at the whitespace, the framing the field names, the
+    /// field bytes as received, and the same events for any split of the input.
+    ///
+    /// **Validates: Requirements 1.11, 2.11, 2.13**
+    #[test]
+    fn whitespace_before_a_framing_colon_still_frames_the_body_for_any_split(
+        base in exchange(false, false),
+        into_request in any::<bool>(),
+        client_cuts in cuts(),
+        server_cuts in cuts(),
+        pick in order(),
+    ) {
+        let mut exchange = base;
+        let direction = if into_request {
+            exchange.request_opts = inject(&mut exchange.request, Deviation::WhitespaceBeforeFramingColon);
+            C2S
+        } else {
+            if exchange.request.method().is_some_and(|m| m == b"HEAD") {
+                exchange.request.start =
+                    support::Message::request("GET", "/", exchange.request.version).start;
+            }
+            exchange.response_opts = inject(&mut exchange.response, Deviation::WhitespaceBeforeFramingColon);
+            S2C
+        };
+        let rendered = render(&Conversation::single(exchange));
+
+        let whole = run_steps(&whole_steps(&rendered.client, &rendered.server, false), &BOTH);
+        let split = run_split(&rendered.client, &rendered.server, &client_cuts, &server_cuts, &pick);
+
+        // The split run equals the whole run, and the whole run equals the model:
+        // one anomaly, the framing the field names, and the field as received.
+        let (whole_client, whole_server) = canonical_by_direction(&whole.events);
+        let (split_client, split_server) = canonical_by_direction(&split.events);
+        prop_assert_eq!(&split_client, &whole_client);
+        prop_assert_eq!(&split_server, &whole_server);
+        prop_assert_eq!(&whole_client, &canonical(&rendered.expected_client));
+        prop_assert_eq!(&whole_server, &canonical(&rendered.expected_server));
+
+        for run in [&whole, &split] {
+            let found = anomalies(&run.events, direction);
+            prop_assert_eq!(found.len(), 1);
+            prop_assert_eq!(found[0].0, mitm_http1::AnomalyKind::WhitespaceBeforeColon);
+            prop_assert!(!run.events.iter().any(|e| matches!(e, Event::Error(_))));
+        }
     }
 }

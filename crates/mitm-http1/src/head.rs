@@ -68,11 +68,9 @@ pub(crate) struct ScannedField {
     /// Stream offset of the first byte of the value, after the colon and its
     /// optional whitespace. For an empty value, where the value would start.
     pub value_offset: u64,
-    /// Whether SP or HTAB sits between the name and the colon. `choose_framing`
-    /// turns this into `AmbiguousFramingField` for a framing field on a message
-    /// that can have a body, and into one `WhitespaceBeforeColon` anomaly on a
-    /// message that never has one. The scanner raises `WhitespaceBeforeColon`
-    /// only for other fields.
+    /// Whether SP or HTAB sits between the name and the colon. The scanner
+    /// has already raised one `WhitespaceBeforeColon` anomaly for it, for every
+    /// field name alike; the name in `field` keeps the whitespace as received.
     pub ws_before_colon: bool,
 }
 
@@ -692,13 +690,11 @@ impl HeadScanner {
         let name_start = self.line_start;
         let name_end = self.buf.len();
         if let Some(ws) = ws_start {
-            let trimmed = self.buf.get(name_start..ws).unwrap_or(&[]);
-            let framing = trimmed.eq_ignore_ascii_case(b"content-length")
-                || trimmed.eq_ignore_ascii_case(b"transfer-encoding");
-            if !framing {
-                let at = self.offset_of(ws);
-                self.anomaly(AnomalyKind::WhitespaceBeforeColon, at, out);
-            }
+            // Every field name, framing fields included, gets exactly one
+            // anomaly here, at its first whitespace byte. `choose_framing`
+            // treats a framing name after trimming and adds none of its own.
+            let at = self.offset_of(ws);
+            self.anomaly(AnomalyKind::WhitespaceBeforeColon, at, out);
         }
         self.push(colon);
         self.value_content_start = self.buf.len();
@@ -1303,7 +1299,7 @@ mod tests {
     }
 
     #[test]
-    fn whitespace_before_colon_is_an_anomaly_except_on_framing_fields() {
+    fn whitespace_before_colon_is_an_anomaly_on_every_field_name() {
         let (events, status) = both(HeadKind::Request, 0, b"GET / HTTP/1.1\r\nX \t: v\r\n\r\n");
         assert_eq!(
             events,
@@ -1318,9 +1314,16 @@ mod tests {
             0,
             b"GET / HTTP/1.1\r\nContent-Length : 1\r\nTRANSFER-ENCODING\t: chunked\r\n\r\n",
         );
-        assert!(events.is_empty());
+        assert_eq!(
+            events,
+            vec![
+                anomaly(REQ, 30, AnomalyKind::WhitespaceBeforeColon),
+                anomaly(REQ, 53, AnomalyKind::WhitespaceBeforeColon),
+            ]
+        );
         let head = done(status);
         assert!(head.fields.iter().all(|f| f.ws_before_colon));
+        assert_eq!(head.fields[0].field.name.as_ref(), b"Content-Length ");
     }
 
     #[test]

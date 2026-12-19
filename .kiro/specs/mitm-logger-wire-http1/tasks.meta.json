@@ -1005,6 +1005,49 @@
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797696819549
       }
+    ],
+    "A1.1 In `framing.rs`, `head.rs`, and `parser.rs`, treat a `Content-Length` or `Transfer-Encoding` field with whitespace before the colon as that framing field (name compared after trimming, as lenient servers do), emit one `WhitespaceBeforeColon` anomaly per such field at the first whitespace byte, and no longer end the direction with `AmbiguousFramingField` on body-bearing messages; keep `AmbiguousFramingField` for Transfer-Encoding in HTTP/1.0; keep the field bytes in `raw` and in the event's fields as received": [
+      {
+        "executionId": "e9ccd30b-47b7-4afd-ace2-eb773d720a89",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797699187440
+      },
+      {
+        "executionId": "e9ccd30b-47b7-4afd-ace2-eb773d720a89",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797699299125
+      }
+    ],
+    "A1.2 Update the unit tests, the table tests, the regression seeds, the affected property tests, `design.md`, and `passive-parser-contract.md`; confirm Requirement 2 criterion 13 needs no wording change": [
+      {
+        "executionId": "e9ccd30b-47b7-4afd-ace2-eb773d720a89",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797699305970
+      },
+      {
+        "executionId": "e9ccd30b-47b7-4afd-ace2-eb773d720a89",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797699606670
+      }
+    ],
+    "A1.3 Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo xtask check`, and a 30 second fuzz run against a corpus copy": [
+      {
+        "executionId": "e9ccd30b-47b7-4afd-ace2-eb773d720a89",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797699609552
+      },
+      {
+        "executionId": "e9ccd30b-47b7-4afd-ace2-eb773d720a89",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797699706559
+      }
+    ],
+    "A1. Record whitespace before the colon as received, without ending the direction": [
+      {
+        "executionId": "e9ccd30b-47b7-4afd-ace2-eb773d720a89",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797699706562
+      }
     ]
   }
 }

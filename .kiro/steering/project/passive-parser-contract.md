@@ -5,7 +5,7 @@ category: project
 tags:
 inclusion: always
 applicableTo:
-version: 1.1.1
+version: 1.1.2
 ---
 
 ## Core Principle
@@ -43,6 +43,8 @@ The two matter because they lead to opposite outcomes for the rest of the connec
 The rule that decides which is which: if the parser can still say with certainty where the current message's body starts and ends despite the deviation, it is an anomaly. If the deviation leaves two readings of the framing that disagree, it is an error.
 
 The same input can fall on either side, depending on whether the message has a body. Content-Length together with chunked Transfer-Encoding is `ErrorKind::ContentLengthWithChunked` on a message that carries a body. On a message that never has one (a response to HEAD, a 1xx, 204, or 304 response, or a 2xx response to CONNECT), the framing is certain whatever the headers say, so the same fields are `AnomalyKind::ConflictingFramingHeaders` and parsing goes on. `tests/prop_framing_errors.rs` checks both sides.
+
+A parser records what the peer transmitted and does not correct or reject it, so a deviation that does not change which framing field applies is an anomaly even on a framing field. Whitespace before the colon of `Content-Length` or `Transfer-Encoding` (`Content-Length : 5`) is one `WhitespaceBeforeColon` anomaly per field, raised while the head is scanned, and the field frames the message as if the whitespace were absent. The field bytes stay as received in `raw` and in the event's fields, which is what a later record stores. What remains an error is a framing the parser cannot determine, such as a Transfer-Encoding in an HTTP/1.0 message that can have a body (`ErrorKind::AmbiguousFramingField`). `tests/prop_anomalies.rs` checks the whitespace case on both framing fields for any split of the input.
 
 ## Enforcement in This Repository
 

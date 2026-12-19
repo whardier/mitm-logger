@@ -362,6 +362,16 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`, and confirm the CI `fuzz` job passed on the pull request
   - Ensure every test passes, and ask the user if questions arise.
 
+## Amendments
+
+- [x] A1. Record whitespace before the colon as received, without ending the direction
+  - [x] A1.1 In `framing.rs`, `head.rs`, and `parser.rs`, treat a `Content-Length` or `Transfer-Encoding` field with whitespace before the colon as that framing field (name compared after trimming, as lenient servers do), emit one `WhitespaceBeforeColon` anomaly per such field at the first whitespace byte, and no longer end the direction with `AmbiguousFramingField` on body-bearing messages; keep `AmbiguousFramingField` for Transfer-Encoding in HTTP/1.0; keep the field bytes in `raw` and in the event's fields as received
+    - The parser records what was transmitted and does not correct it; the original header bytes are kept for later YAML storage
+    - _Requirements: 1.11, 2.9, 2.13_
+  - [x] A1.2 Update the unit tests, the table tests, the regression seeds, the affected property tests, `design.md`, and `passive-parser-contract.md`; confirm Requirement 2 criterion 13 needs no wording change
+    - _Requirements: 2.13_
+  - [x] A1.3 Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo xtask check`, and a 30 second fuzz run against a corpus copy
+
 ## Notes
 
 - Tasks within one wave of the dependency graph below do not depend on each other. Execute waves in order.
