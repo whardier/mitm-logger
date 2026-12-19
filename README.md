@@ -260,7 +260,7 @@ The rules live in the steering documents. This README does not copy them.
 
 ## Contributing
 
-`main` is the trunk and changes only through squash-merged pull requests whose CI checks are green. Work on a short-lived branch named `<type>/<slug>` (`feat`, `fix`, `docs`, or `chore`) from an up-to-date `main`, rebase it when `main` moves, and write the pull request title in conventional commit form. The pull request template carries the checklist. The rules, including the repository settings the maintainer applies by hand, are in [trunk-based-development.md](.kiro/steering/practices/workflows/trunk-based-development.md).
+`main` is the trunk. All spec work reaches it through a squash-merged pull request whose CI checks are green. The maintainer may push other small changes directly, and branch protection is optional. An agent merges or enables auto-merge only when asked. Work on a short-lived branch named `<type>/<slug>` (`feat`, `fix`, `docs`, or `chore`) from an up-to-date `main`, rebase it when `main` moves, and write the pull request title in conventional commit form. The pull request template carries the checklist. The rules, including the optional repository settings the maintainer applies by hand, are in [trunk-based-development.md](.kiro/steering/practices/workflows/trunk-based-development.md).
 
 ## License
 

@@ -19,7 +19,7 @@ This file is loaded whenever a file under `.kiro/specs/` is read or written. It 
 
 Last updated: 2026-12-19
 
-- foundation: requirements drafted. design.md complete and synced to the code as built. tasks.md complete. All 78 tasks are checked and the CI commands pass; the spec is complete.
+- foundation: requirements drafted. design.md complete and synced to the code as built. tasks.md complete. All 80 tasks are checked and the CI commands pass; the spec is complete.
 - wire-http1: requirements drafted. design.md complete. tasks.md complete. All 67 tasks are checked and the CI commands pass; the spec is complete.
 - relay: requirements drafted. design.md not started. tasks.md not started.
 - spool: requirements drafted. design.md not started. tasks.md not started.
@@ -83,6 +83,7 @@ The specs that are NOT expected to change once complete are the behavioral requi
 4. **Fix the references.** After any change to a criterion that other files cite, search `.kiro/specs/` and `.kiro/steering/project/` for "Requirement N criterion M of the X spec" and correct every citation in the same commit.
 5. **Never rewrite history in tasks.md.** A checked task stays checked and unedited. Work that an amendment adds to a spec whose tasks are complete goes under a new "## Amendments" section at the end of that tasks.md, as new unchecked tasks that cite the amended criterion.
 6. **Ask before changing a promise.** If a change would alter what a completed spec guarantees, rather than add to it, stop and ask the user.
+7. **Spec work goes through a pull request.** Every change to a spec's requirements, design, or tasks, and to the code, tests, and documentation that its tasks produce, reaches `main` through a pull request, never by a direct push (Requirement 6 criterion 13 of the foundation spec; see [Trunk-Based Development](../practices/workflows/trunk-based-development.md)).
 
 ## Syncing a Spec to Current State
 
