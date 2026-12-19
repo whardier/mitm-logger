@@ -19,7 +19,7 @@ This file is loaded whenever a file under `.kiro/specs/` is read or written. It 
 
 Last updated: 2026-12-19
 
-- foundation: requirements drafted. design.md not started. tasks.md not started.
+- foundation: requirements drafted. design.md complete. tasks.md not started.
 - wire-http1: requirements drafted. design.md not started. tasks.md not started.
 - relay: requirements drafted. design.md not started. tasks.md not started.
 - spool: requirements drafted. design.md not started. tasks.md not started.
@@ -29,9 +29,7 @@ Last updated: 2026-12-19
 
 Open decisions that block a phase:
 
-- Whether denied crates (`h2`, `hyper`, `tungstenite`, and similar) are allowed as dev-dependencies for tests. Blocks foundation design.md.
 - How strict a Passive_Parser is when an endpoint would tolerate the input. Blocks wire-http1 design.md.
-- Whether the project states non-goals (HTTP/3, SOCKS, upstream proxies, client certificates, TLS fingerprint mirroring). Blocks foundation design.md.
 - Whether pushed-exchange records, the h2c upgrade, and WebSocket gzip/zlib decoding stay in scope. Blocks the design.md of http2 and ws-sse only.
 
 Remove a decision from this list when it is made, and record the decision in the requirements.md it affects.
@@ -106,6 +104,13 @@ This Steering_Document describes a moving state, so keeping it current is part o
 - When a spec is added, append it under "Adding a New Spec". When the user reorders, splits, or merges specs, update Order of Execution, Current State, and the Specs section of `overview.md` in the same commit, leaving complete specs in place.
 - When work shows that a rule here is wrong or missing, correct the rule before the task that showed it is marked complete, as Requirement 6 of the foundation spec requires.
 - When every spec is complete, keep Order of Execution as the record of what was built and in what order; new specs continue to be appended to it.
+
+## Task Generation Overrides
+
+The generic `tasks-md-structure.md` template is a managed file and is not edited here. For MITM Logger specs, these project rules override it where they differ:
+
+- **Property and verification tests are required.** A property test that a design.md lists as a correctness property, and any test that a spec's Verification requirement names, is a required task with no `*`. Only tests beyond those may be optional. The template's "property tests are optional for MVP" principle does not apply.
+- **Shell commands use the session's shell tools.** The project runs on Linux with zsh. Ignore the template's `controlPwshProcess` and `executePwsh` wording, and follow `local/shell-command-compatibility.md`.
 
 ## Examples
 

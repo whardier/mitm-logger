@@ -20,7 +20,7 @@ Every term written with capitals and underscores, such as Passive_Parser or Batc
 
 #### Acceptance Criteria
 
-1. THE Workspace SHALL contain a binary crate named `mitm-logger` and library crates for each of: HTTP/1.x (`mitm-http1`), HTTP/2 with HPACK (`mitm-http2`), WebSocket (`mitm-ws`), Server-Sent Events (`mitm-sse`), the Capture_Engine and Record types (`mitm-capture`), the Spool_Writer (`mitm-spool`), the Redactor and Host_Filter (`mitm-policy`), the CA_Provider (`mitm-ca`), and the Interceptor (`mitm-intercept`).
+1. THE Workspace SHALL contain a binary crate named `mitm-logger` and library crates for each of: HTTP/1.x (`mitm-http1`), HTTP/2 with HPACK (`mitm-http2`), WebSocket (`mitm-ws`), Server-Sent Events (`mitm-sse`), the Record types (`mitm-record`), the Capture_Engine (`mitm-capture`), the Spool_Writer (`mitm-spool`), the Redactor and Host_Filter (`mitm-policy`), the CA_Provider (`mitm-ca`), and the Interceptor (`mitm-intercept`).
 2. THE Workspace SHALL declare one Rust edition, one minimum supported Rust version, and one shared dependency version table in the root `Cargo.toml`, and every member crate SHALL inherit them.
 3. THE Wire_Crates SHALL declare `#![forbid(unsafe_code)]` and SHALL depend on no crate that performs network or filesystem access.
 4. THE MITM_Logger SHALL have all first-party source code compiled into its executable written in Rust, running on the tokio runtime.
@@ -35,6 +35,8 @@ Every term written with capitals and underscores, such as Passive_Parser or Batc
 13. THE Workspace SHALL NOT require any member crate name to be unique on crates.io, and SHALL reference every internal crate by path dependency.
 14. THE Workspace SHALL give no member crate a name that equals the name of a crate in its resolved third-party dependency graph, or the name of a Rust standard library crate (`core`, `alloc`, `std`, `test`, `proc_macro`).
 15. THE Workspace SHALL distribute MITM_Logger only as per-target executables attached to GitHub releases, and SHALL NOT distribute it through a crate registry.
+16. THE Workspace SHALL define every Record type in the Domain_Core crate `mitm-record`, which depends on no other first-party crate except the Ports crate where it needs one, so that `mitm-spool` and `mitm-capture` both use the Record types without depending on each other.
+17. THE Domain_Core SHALL define the clock Port with a wall-clock reading, a monotonic reading that wall-clock changes do not affect, and a timed wait, so that elapsed-time limits such as the Batch_Age_Limit never depend on the wall clock.
 
 ### Requirement 2: Dependency policy
 
@@ -48,6 +50,7 @@ Every term written with capitals and underscores, such as Passive_Parser or Batc
 4. THE Workspace SHALL commit a per-crate allow list of direct dependencies, and WHEN a change adds a direct dependency that is absent from the allow list of its crate, CI SHALL fail.
 5. THE Spool_Writer SHALL write YAML with a first-party emitter and SHALL NOT depend on a YAML library outside test code.
 6. IF a required capability is available only from a Denied_Crate, THEN THE maintainers SHALL implement the capability inside a Workspace crate rather than add the Denied_Crate.
+7. THE Workspace SHALL apply the ban list of criterion 2 to normal, build, and development dependencies on every supported target, so that no Denied_Crate appears in the resolved dependency graph of any Workspace crate, including its test code.
 
 ### Requirement 3: Certificate authority persistence
 
@@ -89,6 +92,7 @@ Every term written with capitals and underscores, such as Passive_Parser or Batc
 4. WHEN MITM_Logger receives SIGINT or SIGTERM, THE MITM_Logger SHALL begin a Graceful_Shutdown: stop accepting connections, end captured Sessions with end reason shutdown, finalize all Batches as in Requirement 4 criterion 5 of the spool spec, and exit with status zero.
 5. THE MITM_Logger SHALL write structured log entries with a level, a timestamp, and named fields, and SHALL NOT write the value of any header in the Redacted_Header_Names, any CA private key material, or any captured payload to the log.
 6. WHEN the user runs `mitm-logger --help` or `mitm-logger <subcommand> --help`, THE MITM_Logger SHALL print usage for every flag and subcommand and exit with status zero.
+7. WHEN MITM_Logger receives a second SIGINT or SIGTERM while a Graceful_Shutdown is in progress, THE MITM_Logger SHALL stop the shutdown and exit immediately with a non-zero status.
 
 ### Requirement 6: Development and testing steering
 
@@ -115,3 +119,15 @@ Every term written with capitals and underscores, such as Passive_Parser or Batc
 1. THE Workspace SHALL include tests that run `mitm-logger ca init`, `mitm-logger ca export`, and `mitm-logger ca fingerprint` against a temporary CA path and check the files created, their permissions, the output, and each failure of Requirement 3 criteria 4, 8, and 9.
 2. THE Workspace SHALL include tests that a command-line flag overrides the same Config_File setting and that an invalid setting fails as Requirement 5 criterion 3 specifies.
 3. WHEN this spec is complete, THE Workspace SHALL have a passing CI run of every command in Requirement 1 criterion 10, of `cargo deny check bans`, and of every test this spec adds.
+
+### Requirement 8: Non-goals
+
+**User Story:** As a maintainer, I want the project's exclusions stated once, so that no spec or task grows into features the project has decided not to build.
+
+#### Acceptance Criteria
+
+1. THE MITM_Logger SHALL NOT implement HTTP/3 or QUIC as part of the foundation specification.
+2. THE MITM_Logger SHALL NOT implement a SOCKS listener.
+3. THE MITM_Logger SHALL NOT connect to an upstream server through another proxy.
+4. THE MITM_Logger SHALL NOT present a client certificate to an upstream server or request one from a client.
+5. THE MITM_Logger SHALL NOT imitate the TLS fingerprint of the client toward the upstream server.
