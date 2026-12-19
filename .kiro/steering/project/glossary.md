@@ -71,10 +71,10 @@ Every MITM Logger spec, design, task list, and source comment uses the terms bel
 - **Data_Message**: One complete text or binary WebSocket message after reassembly of its fragmented frames, including a message with a zero-byte payload. Ping, pong, and close control frames are not Data_Messages.
 - **Capture_Time**: The UTC time, read through the clock port, at which the Interceptor observed the event that a Record describes, as defined in Requirement 3 criterion 4 of the http-capture spec, Requirement 3 criterion 8 of the ws-sse spec, Requirement 4 criterion 8 of the ws-sse spec, and Requirement 4 criterion 8 of the http-capture spec.
 - **Record_Identifier**: The unique identifier of a Record, stored in the Record's Element and formed as specified in Requirement 1 of the spool spec.
-- **Element**: The YAML document in a Batch_File, whose root is a mapping, that holds one Record.
+- **Element**: The YAML 1.2 document in a Batch_File, whose root is a mapping, that holds one Record.
 - **Batch**: An ordered list of the Elements of one Batch_Key that the Spool_Writer writes to one file in the Tmp_Area and moves into the Ready_Area as one Batch_File. A Batch opens when its first Element is appended.
 - **Batch_Key**: The grouping that selects a Record's Batch: each WebSocket connection for its WS_Records, each SSE_Stream for its SSE_Records, each Normalized_Host for its HTTP_Records, and for Session_Records each Normalized_Host by default, or each Session where per-session Session batching is configured.
-- **Batch_File**: The file that holds one Batch as one YAML stream with one document per Element, zstd-compressed where compression is enabled, named with the Batch_Identifier and the extension ".yaml" or ".yaml.zst".
+- **Batch_File**: The file that holds one Batch as one YAML 1.2 stream with one document per Element, zstd-compressed where compression is enabled, named with the Batch_Identifier and the extension ".yaml" or ".yaml.zst".
 - **Batch_Identifier**: The unique name of a Batch, equal to its Batch_File name with the extension removed.
 - **Batch_Open_Time**: The UTC time, read through the clock port, at which the first Element was appended to a Batch, replaced by the Batch_Open_Time of the same Batch_Key's previous Batch in the same run when the reading is earlier, so that Batch_Open_Times are non-decreasing per Batch_Key.
 - **Batch_Record_Limit**: The configured maximum number of Elements in one Batch; 1,000 when none is configured.

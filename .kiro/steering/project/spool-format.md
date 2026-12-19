@@ -310,17 +310,28 @@ request_headers:
     value: "b=2"
 ```
 
-### Before/After: A plain scalar that a YAML 1.1 parser misreads
+### Before/After: A plain scalar that the YAML 1.2 core schema resolves
 
 ```yaml
-# Before: YAML 1.1 reads `no` as a boolean and `0755` as an octal integer.
-country: no
-mode: 0755
+# Before: the YAML 1.2 core schema reads `null` and `~` as null, `true` as a boolean,
+# `0o17` as an octal integer, `.inf` as a float, and `12` as an integer.
+note: null
+tilde: ~
+flag: true
+mode: 0o17
+limit: .inf
+code: 12
 
-# After: strings are always double-quoted, so both parsers read strings.
-country: "no"
-mode: "0755"
+# After: strings are always double-quoted, so every parser reads strings.
+note: "null"
+tilde: "~"
+flag: "true"
+mode: "0o17"
+limit: ".inf"
+code: "12"
 ```
+
+The format is YAML 1.2 and YAML 1.1 compatibility is not a goal. The writer emits no `%YAML` directive (Requirement 5 criterion 1 of the spool spec), so a Consumer uses a parser that defaults to YAML 1.2.
 
 ### Before/After: An absent value
 
@@ -342,7 +353,7 @@ After:  `stream_id` is an optional key, so schema_version stays 1, and the key i
 
 ## What This Prevents
 
-- **Two parsers disagreeing** about whether a value is a string, a boolean, or a number.
+- **Parsers disagreeing** about whether a value is a string, a boolean, or a number.
 - **Lost header order and repeats** from mappings keyed by name.
 - **Half-written files** reaching a Consumer.
 - **Silent format drift** between the code, the tests, and later specs.

@@ -15,7 +15,7 @@ This section describes the intended system, not the current code.
 - Clients reach the proxy as an HTTP proxy (CONNECT and plaintext proxy requests) or as a transparent proxy on any number of listen ports, such as 80 and 443.
 - For hosts on an allow list, the proxy terminates TLS from the client, opens exactly one upstream TLS connection per client connection, and gives the client the protocol the upstream server selected. It relays the decrypted bytes unchanged and captures by parsing a copy. Every other host is tunneled untouched.
 - It captures HTTP/1.0, HTTP/1.1, and HTTP/2 exchanges, WebSocket messages, Server-Sent Events, and per-connection session events.
-- Records are grouped into YAML batch files (optionally zstd-compressed), staged in a temporary area and moved by atomic rename into a ready area grouped by host, record kind, and UTC minute. A separate consumer reads and deletes them.
+- Records are grouped into YAML 1.2 batch files (optionally zstd-compressed), staged in a temporary area and moved by atomic rename into a ready area grouped by host, record kind, and UTC minute. A separate consumer reads and deletes them.
 - The HTTP/1, HTTP/2 with HPACK, WebSocket, and Server-Sent Events handlers are written in this repository as passive parsers. Third-party HTTP, HTTP/2, HPACK, WebSocket, and MITM proxy libraries are not used.
 
 The full description is in [overview.md](.kiro/steering/project/overview.md).

@@ -21,10 +21,10 @@ No socket is involved. This spec is built and tested with synthetic Records on `
 | Concurrency | A `SpoolHandle` (cloneable, unbounded `tokio::sync::mpsc` sender) feeds a dispatcher task. The dispatcher routes each Record to one task per Batch_Key. A separate journal task owns every Journal_File and Landing_Manifest write. | The relay never waits for the spool (Requirement 3 criterion 17 of the relay spec). One task per Batch_Key gives the per-key rename order of Requirement 4 criterion 7, and Batch_Keys do not queue behind each other, which the 1-second bound of Requirement 4 criterion 9 needs. One journal task gives Requirement 9 criterion 4. |
 | Age limit | Each Batch_Key task waits with `Clock::sleep` until its open Batch's age deadline, measured with `Clock::monotonic`. | `Clock::sleep` is the Port's timed wait, so the Domain_Core needs no `tokio::time` and no external driver (Requirement 4 criterion 3). |
 | YAML emission | A first-party emitter in `mitm-spool::yaml`: a `Node` tree and a block-style writer that applies Requirement 5 criteria 1 to 5 exactly. | Requirement 2 criterion 5 of the foundation spec. |
-| YAML oracles (tests only) | YAML 1.2: `saphyr`, with its core-schema scalar resolution. YAML 1.1: the `unsafe-libyaml` event parser (a translation of libyaml, which implements YAML 1.1 syntax) plus a test-side resolver written from the YAML 1.1 type repository (bool, int, float, null, timestamp, merge, value). Both are `[dev-dependencies]` of `mitm-spool` only. | Requirement 5 criterion 8 and Requirement 11 criterion 2 need two independent parsers with different implicit typing. `yaml-rust2` is a YAML 1.2 parser, so it cannot be the 1.1 oracle. See Open Questions. |
+| YAML test parsers (tests only) | Two independent YAML 1.2 parsers, both safe Rust and both `[dev-dependencies]` of `mitm-spool` only: `saphyr` (with `saphyr-parser`), a derivative of the `yaml-rust` line, and `ayaml`, a separate scanner and grammar with `#![forbid(unsafe_code)]`. Each resolves plain scalars with the YAML 1.2 core schema. No YAML 1.1 parser and no libyaml binding is used. | Requirement 5 criterion 7 and Requirement 11 criterion 2 need two independent YAML 1.2 parsers. The Batch_File is YAML 1.2 and YAML 1.1 compatibility is not a goal. See Open Questions. |
 | Compression | `zstd` (an allowed purpose) through `zstd::stream::raw::Encoder`, with `WindowLog` 23 (8 MiB), no dictionary, one frame per Batch_File, and a flush after every Element. | Requirement 6. The per-Element flush emits every input byte to the Tmp_Area file, so no Element stays in memory once written (Requirement 4 criterion 14). It costs some ratio. |
 | Moves into the Ready_Area | A new Port method `rename_no_replace`, implemented in `mitm-fs` with `renameat2(RENAME_NOREPLACE)` on Linux and `renamex_np(RENAME_EXCL)` on macOS through the `libc` crate. | Requirement 2 criterion 2 requires a no-replace rename, and both platforms provide an atomic one. `libc` falls under "file-system primitives for no-replace rename and durable flush" (Requirement 2 criterion 3 of the foundation spec). |
-| Advisory lock | A new Port method `try_lock_exclusive`, implemented in `mitm-fs` with `std::fs::File::try_lock` (non-blocking, exclusive) on the lock file `lock` directly under the Spool path. | Requirement 2 criterion 15. `File::try_lock` is stable since Rust 1.89, and the maintainer raised the Workspace `rust-version` to 1.97, so the standard library serves and no `libc` call or `unsafe` is needed for the lock. |
+| Advisory lock | A new Port method `try_lock_exclusive`, implemented in `mitm-fs` with `std::fs::File::try_lock` (non-blocking, exclusive) on the lock file `lock` directly under the Spool path. | Requirement 2 criterion 15. `File::try_lock` is stable since Rust 1.89, and the maintainer raised the Workspace `rust-version` to 1.100, so the standard library serves and no `libc` call or `unsafe` is needed for the lock. |
 | Non-recursive directory creation | A new Port method `create_dir` (one level, fails with `NotFound` when the parent is missing and with `AlreadyExists` when the path exists). | Requirement 2 criterion 11 forbids creating directories above the Spool path, and Requirement 10 criterion 6 needs to know exactly which directories a landing created. `create_dir_all` gives neither. |
 | Flush on macOS | `RealFile::sync_all` and `sync_dir` keep using `std`'s `sync_all`, which issues `fcntl(F_FULLFSYNC)` on Apple targets (rust-lang/rust#55920). | Requirement 10 criterion 5 asks for a full sync where a plain flush does not reach the device. `std` already does it. |
 | Sealing | No separate sealing check. The 1-second reselection rule of Requirement 3 criterion 4, plus the 4-second call bound in Requirement 3 criterion 5's condition, keep every call within 5 seconds of its bucket's end. | See "Time_Buckets and sealing". The proof is short and a property test checks it. |
@@ -124,7 +124,7 @@ crates/mitm-spool/src/
   task.rs          dispatcher and Batch_Key tasks, shutdown
   error.rs         StartupError, BatchFailure (logged, never returned to callers)
 crates/mitm-spool/tests/
-  support/         generators of synthetic Records, YAML 1.1 and 1.2 readers, Record decoder,
+  support/         generators of synthetic Records, two YAML 1.2 readers, Record decoder,
                    crash image helpers
   fixtures/reference-elements.yaml
   prop_*.rs, examples_*.rs, reference_elements.rs
@@ -133,9 +133,9 @@ crates/mitm-spool/tests/
 ### Dependency rules
 
 - `mitm-record`: `bytes` only (existing `record-dependencies` check).
-- `mitm-spool` `[dependencies]`: `mitm-record`, `mitm-ports`, `bytes`, `tokio` (`rt`, `sync`, `macros`), `zstd`, and `tracing` (structured logging, an allowed purpose; it does no I/O by itself). `[dev-dependencies]`: `mitm-testkit` (with `test-support`), `proptest`, `saphyr`, and `unsafe-libyaml`. Base64 is encoded and decoded by a small function in `mitm-spool`, so no base64 crate is added.
+- `mitm-spool` `[dependencies]`: `mitm-record`, `mitm-ports`, `bytes`, `tokio` (`rt`, `sync`, `macros`), `zstd`, and `tracing` (structured logging, an allowed purpose; it does no I/O by itself). `[dev-dependencies]`: `mitm-testkit` (with `test-support`), `proptest`, `saphyr`, and `ayaml`. Base64 is encoded and decoded by a small function in `mitm-spool`, so no base64 crate is added.
 - `mitm-fs` adds `libc` for `renameat2` and `renamex_np`, because the standard library has no no-replace rename (`std::fs::rename` replaces an existing target). The advisory lock uses `std::fs::File::try_lock` and needs no `libc`. `mitm-fs` is an Adapter, so the unsafe FFI calls stay outside the Domain_Core. Each call has a `// SAFETY:` comment.
-- New entries in the root `[workspace.dependencies]`: `zstd = { version = "0.14", default-features = false }`, `libc = "0.2"`, `saphyr`, and `unsafe-libyaml`, with versions pinned when the tasks add them. The task that adds them runs `cargo tree` and checks for Denied_Crates, as `dependency-policy.md` requires. `zstd` builds the reference C library through `zstd-sys` and links it statically, so the link check of Requirement 1 criterion 9 of the foundation spec still passes. A task confirms that on all four runners.
+- New entries in the root `[workspace.dependencies]`: `zstd = { version = "0.14", default-features = false }`, `libc = "0.2"`, `saphyr`, and `ayaml`, with versions pinned when the tasks add them. The task that adds them runs `cargo tree` and checks for Denied_Crates, as `dependency-policy.md` requires. `zstd` builds the reference C library through `zstd-sys` and links it statically, so the link check of Requirement 1 criterion 9 of the foundation spec still passes. A task confirms that on all four runners.
 
 ## Components and Interfaces
 
@@ -1008,15 +1008,13 @@ The `prework` tool holds the analysis of every criterion. Criteria that the anal
 
 ### Property 20: Records round-trip through their Elements
 
-*For any* Record, writing it as an Element and reading the Batch_File with the in-test YAML 1.2 reader and the Record decoder gives back an equal Record. Inline payloads decode per their label, and file payloads are read from their Payload_File with the stated length. Header lists keep order, case, and repeats, byte strings that are not UTF-8 come back exactly, and every envelope key has the same name and meaning in every kind. Every payload larger than the Inline_Payload_Limit is a `file` payload whose Payload_File holds exactly its bytes, whether or not compression is on.
+*For any* Record, writing it as an Element and reading the Batch_File with each of the two YAML 1.2 core schema test parsers and the Record decoder gives back an equal Record from each. Inline payloads decode per their label, and file payloads are read from their Payload_File with the stated length. Header lists keep order, case, and repeats, byte strings that are not UTF-8 come back exactly, and every envelope key has the same name and meaning in every kind. Every payload larger than the Inline_Payload_Limit is a `file` payload whose Payload_File holds exactly its bytes, whether or not compression is on.
 
 **Validates: Requirements 5.2, 5.6, 5.7, 5.9, 5.11, 5.12, 8.1, 8.4**
 
-### Property 21: YAML 1.1 and YAML 1.2 read the same thing
+### Property 21: Withdrawn
 
-*For any* Batch_File, the YAML 1.1 oracle and the YAML 1.2 oracle both parse it without error and give the same number of documents, the same nesting, item order, and keys, and the same type (string, integer, or boolean) and value for every scalar.
-
-**Validates: Requirements 5.8**
+The YAML 1.1 and YAML 1.2 equivalence check is removed, because YAML 1.1 compatibility is not a goal (Requirement 5 criterion 8 is withdrawn). The other properties keep their numbers.
 
 ### Property 22: Compressed Batch_Files are one bounded zstd frame
 
@@ -1087,15 +1085,15 @@ Exit statuses use the existing constants: `EXIT_USAGE` (2) for settings and `EXI
 
 ### Approach
 
-- **Property tests** use `proptest`, with `ProptestConfig::with_cases(256)` for Properties 1 to 5, 12, 18 to 22, 25, and 27. The kill-point sweeps (Properties 6 to 11, 13 to 17, 23, 24, 26) run every call index of a generated workload inside one case, so they set 64 cases. Each file starts with a doc comment `Feature: mitm-logger-spool, Property N: <title>` and the `**Validates: Requirements ...**` line. Generators build valid Records directly, with no `prop_assume!`. Each test runs on a `current_thread` runtime.
+- **Property tests** use `proptest`, with `ProptestConfig::with_cases(256)` for Properties 1 to 5, 12, 18 to 20, 22, 25, and 27. The kill-point sweeps (Properties 6 to 11, 13 to 17, 23, 24, 26) run every call index of a generated workload inside one case, so they set 64 cases. Each file starts with a doc comment `Feature: mitm-logger-spool, Property N: <title>` and the `**Validates: Requirements ...**` line. Generators build valid Records directly, with no `prop_assume!`. Each test runs on a `current_thread` runtime.
 - **Synthetic Records** (`tests/support/records.rs`) cover all twelve kinds, every optional key present and absent, UTF-8 and non-UTF-8 text and payloads (empty included), control characters, U+2028, U+FEFF, astral characters, repeated and mixed-case header names, and payloads above and below the Inline_Payload_Limit. A spilled payload is written through `SpoolHandle::create_spill`. No socket is opened (Requirement 11 criterion 1).
 - **Doubles only**: every test in `mitm-spool` uses `MemFs` and `FakeClock`. No test in the crate names `mitm-fs`, `mitm-clock`, `std::fs`, or the system clock, which `domain-layering` and review check (Requirement 11 criterion 4).
 - **Failure injection**: Property 8 enumerates each `(Op, nth)` pair that a generated workload reaches and fails it once with `MemFs::fail_on`.
 - **Crash images**: Properties 23 and 24 use `MemFs::freeze_after` and `MemFs::crash_image`, then start a new `SpoolWriter` on the image. This is the in-memory form of killing the process at every call, as `testing-with-port-doubles.md` describes.
 - **Real kill**: `crates/mitm-logger/tests/spool_crash.rs` re-executes the test binary as a child with an environment variable that selects a kill point (before and after the Payload_File rename, before and after the Batch_File rename, and between the rename and the Journal_Line append). The child runs the Spool_Writer on `RealFileSystem` in a `tempfile` directory, through a wrapper that sends `SIGKILL` to itself on the selected call. The parent then starts a new Spool_Writer on the directory and checks the invariants of Requirement 10 criteria 1 to 4 and of Requirement 11 criterion 7, including that the earlier Journal_File is byte for byte unchanged. It lives in the binary crate because only that crate may use an Adapter.
-- **Independent parsers**: `tests/support/yaml11.rs` drives `unsafe-libyaml` events and resolves plain scalars with the YAML 1.1 type regexes. `tests/support/yaml12.rs` uses `saphyr`. `tests/support/decode.rs` turns the YAML 1.2 tree back into a `Record`. None of these is the emitter's own code.
-- **Escape table**: a unit test in `yaml/scalar.rs` runs every code point from U+0000 to U+10FFFF, excluding surrogates, through `escape`, and parses each result with the YAML 1.2 oracle from a test.
-- **Reference Elements**: `tests/reference_elements.rs` checks that the fixture equals `element::to_node` output for the matching Records, that both oracles parse it, and that the copy in `spool-format.md` equals the fixture byte for byte between its YAML fence markers.
+- **Independent parsers**: `tests/support/yaml12_saphyr.rs` uses `saphyr` and `tests/support/yaml12_ayaml.rs` uses `ayaml`, each resolving scalars with the YAML 1.2 core schema and each reduced to one common tree type. They share no scanner code. `tests/support/decode.rs` turns that tree back into a `Record`, and a test requires the two trees to be equal for every produced Batch_File. None of these is the emitter's own code. The emitter writes no `%YAML` directive (Requirement 5 criterion 1), and both parsers default to YAML 1.2 when no directive is present.
+- **Escape table**: a unit test in `yaml/scalar.rs` runs every code point from U+0000 to U+10FFFF, excluding surrogates, through `escape`, and parses each result with both YAML 1.2 test parsers.
+- **Reference Elements**: `tests/reference_elements.rs` checks that the fixture equals `element::to_node` output for the matching Records, that both YAML 1.2 test parsers parse it, and that the copy in `spool-format.md` equals the fixture byte for byte between its YAML fence markers.
 - **Adapter tests**: `crates/mitm-fs/tests/examples.rs` tests `create_dir`, `rename_no_replace` (including `AlreadyExists` with the target unchanged and `NotFound`), `read_dir`, `try_lock_exclusive` from two handles, and `FileMeta::dev` against a `tempfile` directory. `crates/mitm-testkit/tests/doubles.rs` tests the new `MemFs` methods and helpers, with the same error kinds as the Adapter.
 - **Binary tests**: `crates/mitm-logger/tests/spool_settings.rs` runs the binary with each invalid spool setting (exit 2) and with an unusable Spool path (exit 1), and `crates/mitm-logger/tests/spool_run.rs` starts `run` with a Spool path, sends SIGHUP and SIGTERM, and checks the Journal_Files, an empty Tmp_Area, and exit 0.
 
@@ -1137,7 +1135,7 @@ Exit statuses use the existing constants: `EXIT_USAGE` (2) for settings and `EXI
 | 4.14 | `examples_batching.rs::element_is_written_before_next_record` (call log), plus the per-Element flush of `FrameWriter` |
 | 5.1, 5.3, 5.4, 5.5, 5.13 | Property 19, escape-table unit test |
 | 5.2, 5.6, 5.7, 5.9, 5.11, 5.12 | Property 20 |
-| 5.8 | Property 21 |
+| 5.8 | Withdrawn (no test) |
 | 5.10 | Property 3 |
 | 5.14 | `element.rs` unit test that every Element has `schema_version: 1`, and the schema version rule in `spool-format.md` |
 | 5.15 | This design's schema and reference Elements, `spool-format.md`, `reference_elements.rs` |
@@ -1173,7 +1171,7 @@ Exit statuses use the existing constants: `EXIT_USAGE` (2) for settings and `EXI
 | 10.8 | Property 24 |
 | 10.9 | Property 23, Property 24 |
 | 11.1 | All `mitm-spool` tests: synthetic Records only |
-| 11.2 | Property 21, Property 20 |
+| 11.2 | Property 20 (both YAML 1.2 readers), `reference_elements.rs` |
 | 11.3 | `spool_crash.rs`, Property 23 |
 | 11.4 | All `mitm-spool` tests: `MemFs` and `FakeClock` only |
 | 11.5 | `examples_payload.rs::payload_many_times_the_limit` |
@@ -1194,14 +1192,14 @@ Exit statuses use the existing constants: `EXIT_USAGE` (2) for settings and `EXI
 | Properties 12, 13, 14, 15, 16 | `crates/mitm-spool/tests/prop_batching.rs` |
 | Property 17 | `crates/mitm-spool/tests/prop_shutdown.rs` |
 | Property 18 | `crates/mitm-spool/src/config.rs` (`#[cfg(test)]` module) |
-| Properties 19, 20, 21 | `crates/mitm-spool/tests/prop_yaml.rs` |
+| Properties 19, 20 | `crates/mitm-spool/tests/prop_yaml.rs` |
 | Property 22 | `crates/mitm-spool/tests/prop_compression.rs` |
 | Properties 23, 24 | `crates/mitm-spool/tests/prop_crash.rs` |
 | Property 25 | `crates/mitm-spool/tests/prop_startup.rs` |
 | Properties 26, 27 | `crates/mitm-spool/tests/prop_journal.rs` |
 | Examples | `crates/mitm-spool/tests/examples_startup.rs`, `examples_batching.rs`, `examples_payload.rs`, `examples_journal.rs` |
 | Reference Elements | `crates/mitm-spool/tests/reference_elements.rs`, `tests/fixtures/reference-elements.yaml` |
-| Support code | `crates/mitm-spool/tests/support/` (`records.rs`, `yaml11.rs`, `yaml12.rs`, `decode.rs`, `crash.rs`) |
+| Support code | `crates/mitm-spool/tests/support/` (`records.rs`, `yaml12_saphyr.rs`, `yaml12_ayaml.rs`, `decode.rs`, `crash.rs`) |
 | Port doubles | `crates/mitm-testkit/src/mem_fs.rs`, `crates/mitm-testkit/tests/doubles.rs` |
 | Adapter | `crates/mitm-fs/tests/examples.rs` |
 | Real kill, settings, run | `crates/mitm-logger/tests/spool_crash.rs`, `spool_settings.rs`, `spool_run.rs` |
@@ -1218,13 +1216,13 @@ Requirement 6 criteria 1 and 2 of the foundation spec and Requirement 5 criterio
 | `glossary.md` | `project/` | No change. Every term this design uses is defined there. |
 | `testing-with-port-doubles.md` | `practices/code-quality/` | The crash-image technique (`freeze_after`, `crash_image` for process and power loss), call-latency hooks with `on_call`, and the self-re-executing real-kill test. Added by the steering review task of this spec's tasks.md, against the code as built. |
 | `hexagonal-ports-and-adapters.md` | `practices/code-quality/` | Review: long-running domain tasks use `tokio::spawn` and `Clock::sleep`, never `tokio::time`. Added by the steering review task. |
-| `dependency-policy.md` | `practices/code-quality/` | Review: the test-only YAML oracle parsers as an example of "test tooling", and `libc` in an Adapter for no-replace rename. Added by the steering review task. |
+| `dependency-policy.md` | `practices/code-quality/` | Review: the test-only YAML 1.2 parsers as an example of "test tooling", and `libc` in an Adapter for no-replace rename. Added by the steering review task. |
 
 ## Open Questions
 
 These need a decision from the user. The design proceeds on the stated provisional choice.
 
-1. **YAML oracle crates.** Requirement 11 criterion 2 asks for an independent YAML 1.1 parser. No maintained Rust crate resolves YAML 1.1 implicit types. Provisional: `unsafe-libyaml` (a YAML 1.1 syntax parser, test-only) with a test-side YAML 1.1 type resolver, and `saphyr` for YAML 1.2. Alternative: run PyYAML (YAML 1.1) from CI as an extra step, which brings Python into the test toolchain.
+1. **Second YAML 1.2 test parser.** Resolved, with one point to confirm. Requirement 11 criterion 2 asks for two independent YAML 1.2 parsers in tests. Checked on crates.io on this date: `saphyr` 0.4.1 (with `saphyr-parser` 0.4.1, MIT OR Apache-2.0, MSRV 1.85, updated November 2026, safe Rust, YAML 1.2 core schema) and `ayaml` 1.4.2 (MIT OR Apache-2.0, MSRV 1.88, updated December 2026, `#![forbid(unsafe_code)]`, claims a 100% pass rate on the YAML Test Suite, two runtime dependencies `serde` and `indexmap`). They are separate code bases. `yaml-rust2`, `granit-parser`, `serde-saphyr`, and `marked-yaml` descend from or build on the same parser line as `saphyr`, so they would not be independent. `serde_yaml_ng`, `serde_yml`, and `libyml` wrap libyaml or `unsafe-libyaml` and are excluded. `noyalib` (0.0.x, clean-room) is a third candidate if `ayaml` is rejected. The maintainer should confirm that `ayaml` is acceptable: it is 1.x but has few downloads (about 24,000) and is hosted at git.zeropier.com with a GitHub mirror, and its core schema behavior is checked by the first test that uses it. If it is not acceptable, the fallback is a small strict reader in `tests/support/` for the exact subset the emitter writes (Requirement 5 criteria 1 to 5), flagged as less independent in evidence terms.
 2. **Spool setting names and flags.** The table in "Settings" chooses the keys under `[spool]` and flags such as `--batch-age-limit` and `--compression`. The requirements fix the values, not the names. Confirm or rename before tasks.md.
 3. **Ownership of the Session batching setting.** Requirement 4 criterion 15 of this spec validates it, and Requirement 4 criterion 6 of the http-capture spec describes its effect. Provisional: the spool owns the setting (`spool.session_batching`) and `batch_key` applies it, so http-capture adds no setting.
 4. **Per-Element zstd flush.** Flushing the encoder after every Element is what keeps no written Element in memory (Requirement 4 criterion 14), but it costs some compression ratio on Batches of many small Elements. Provisional: flush per Element. The alternative, buffering inside the encoder, would need Requirement 4 criterion 14 to be relaxed for compressed Batches.
