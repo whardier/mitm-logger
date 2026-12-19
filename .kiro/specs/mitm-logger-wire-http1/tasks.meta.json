@@ -1,0 +1,540 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Set up the manifest and the crate root": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659969955
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659985029
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660023592
+      }
+    ],
+    "1.2 Implement `slice.rs` and `token.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659969958
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660028542
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660092443
+      }
+    ],
+    "1.3 Implement `event.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659969960
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660031020
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660093007
+      }
+    ],
+    "2.1 Implement lines, line endings, and start lines in `head.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659969963
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660099286
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660315094
+      }
+    ],
+    "2.2 Implement field lines, folding, and head completion in `head.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659969965
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660327447
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660519301
+      }
+    ],
+    "3.1 Implement `choose_framing` in `framing.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659969967
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660102267
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660315885
+      }
+    ],
+    "4.1 Implement the `None`, `Fixed`, and `UntilClose` decoders in `body.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659969968
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660105476
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660316933
+      }
+    ],
+    "4.2 Implement the chunked decoder in `body.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659969977
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660528146
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660664898
+      }
+    ],
+    "5.1 Implement the per-direction processing loop in `parser.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659969980
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660672803
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660838111
+      }
+    ],
+    "5.2 Implement response heads, pairing, and gates in `parser.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659969984
+      }
+    ],
+    "5.3 Implement protocol switching in `parser.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659969987
+      }
+    ],
+    "5.4 Implement `end` in `parser.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659969991
+      }
+    ],
+    "5.5 Write a unit test for the `Internal` error path": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659969994
+      }
+    ],
+    "6.1 Implement `print.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659969998
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660108118
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660317820
+      }
+    ],
+    "7. Checkpoint - core parser builds and passes the CI commands": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970001
+      }
+    ],
+    "8.1 Write `crates/mitm-http1/tests/support/mod.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970005
+      }
+    ],
+    "8.2 Write unit tests for `canonical` and the wire writer in `support/mod.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970008
+      }
+    ],
+    "9.1 Write property test for split invariance": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970012
+      }
+    ],
+    "9.2 Write property test for interleaving invariance": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970024
+      }
+    ],
+    "9.3 Write property test for pipelined pairing": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970027
+      }
+    ],
+    "9.4 Write property test for round-trip reconstruction": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970029
+      }
+    ],
+    "9.5 Write property test for header field capture": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970031
+      }
+    ],
+    "9.6 Write property test for body length determination": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970033
+      }
+    ],
+    "9.7 Write property test for chunked bodies and trailers": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970035
+      }
+    ],
+    "9.8 Write property test for terminal errors": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970037
+      }
+    ],
+    "9.9 Write property test that the parser never panics": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970039
+      }
+    ],
+    "9.10 Write property test for anomalies": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970041
+      }
+    ],
+    "9.11 Write property test for framing conflicts": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970043
+      }
+    ],
+    "9.12 Write property test for bounded buffering": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970046
+      }
+    ],
+    "9.13 Write property test for truncated input": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970047
+      }
+    ],
+    "10.1 Write `tests/examples.rs`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970049
+      }
+    ],
+    "10.2 Write `tests/conformance.rs` and the vector files": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970051
+      }
+    ],
+    "10.3 Write `tests/regressions.rs` and its seed files": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970053
+      }
+    ],
+    "11.1 Create the `fuzz/` crate and the `http1` target": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970055
+      }
+    ],
+    "11.2 Seed the corpus and run the target": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970057
+      }
+    ],
+    "11.3 Add the `fuzz` job to `.github/workflows/ci.yml`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970059
+      }
+    ],
+    "12. Checkpoint - tests, fuzz target, and the CI command set": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970061
+      }
+    ],
+    "13.1 Review `passive-parser-contract.md` against the finished code": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970063
+      }
+    ],
+    "13.2 Update `testing-with-port-doubles.md`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970065
+      }
+    ],
+    "13.3 Review the remaining Development_Steering and Testing_Steering": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970067
+      }
+    ],
+    "14.1 Update `README.md` as `readme-upkeep.md` requires": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970069
+      }
+    ],
+    "14.2 Check the README against the code": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970071
+      }
+    ],
+    "15.1 Sync `design.md` to the code as built": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970073
+      }
+    ],
+    "15.2 Update the spec status": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970075
+      }
+    ],
+    "16. Final checkpoint": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659970077
+      }
+    ],
+    "1.4 Write unit tests for the byte classes, the checked slice helpers, and `Event::direction`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659974964
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660331197
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660520348
+      }
+    ],
+    "2.3 Write unit tests for the head scanner": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659975696
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660531093
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660665563
+      }
+    ],
+    "3.2 Write unit tests for `choose_framing`": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659976497
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660333882
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660521127
+      }
+    ],
+    "4.3 Write unit tests for the body decoders": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659977295
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660675592
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660838928
+      }
+    ],
+    "6.2 Write unit tests for the printer": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797659978419
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660336558
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660521941
+      }
+    ],
+    "1. Scaffold the crate and define the event types": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660093198
+      }
+    ],
+    "3. Implement the framing decision": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660315887
+      }
+    ],
+    "6. Implement the pretty printer": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660317824
+      }
+    ],
+    "2. Implement the head scanner": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660519308
+      }
+    ],
+    "4. Implement the body decoder": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797660664901
+      }
+    ]
+  }
+}
