@@ -6,7 +6,7 @@ The spool spec delivers the on-disk handoff between MITM_Logger and a Consumer. 
 
 Two Domain_Core crates carry it:
 
-- `mitm-record` defines every Record type and the functions that render Record_Identifiers and timestamps. It depends on `bytes` only, so `mitm-spool` and `mitm-capture` share it without depending on each other.
+- `mitm-record` defines every Record type and the functions that render Record_Identifiers and timestamps. It depends on `bytes` and on `mitm-ports`, which owns `NormalizedHost`, so `mitm-spool` and `mitm-capture` share it without depending on each other.
 - `mitm-spool` implements the Spool_Writer against the `FileSystem` and `Clock` Ports of `mitm-ports`.
 
 No socket is involved. This spec is built and tested with synthetic Records on `MemFs` and `FakeClock`, plus one real-process crash test in the binary crate. The http-capture spec is the first to feed real Records through it.
@@ -34,11 +34,21 @@ No socket is involved. This spec is built and tested with synthetic Records on `
 
 - `FileMeta` gains a `dev: u64` field (the device id, from `st_dev`), used only for the same-filesystem check of Requirement 2 criterion 12. `MemFs` reports a configurable device per path prefix.
 - The capture specs decide whether a payload is inline or spilled, because only they see the bytes arrive. They create Spill_Files through the Spool_Writer's `SpillFile` API, so the Spool_Writer owns the Spill_File name grammar, mode, and placement, and it treats every spilled payload the same way.
-- A Record's Normalized_Host arrives already computed in its envelope. Parsing URLs belongs to the capture specs.
+- A Record's Normalized_Host arrives already computed in its envelope, as the `mitm_ports::NormalizedHost` that the relay's tap carried. Parsing URLs belongs to the capture specs. The Spool_Writer never builds a host. It handles every value the type can hold: IPv4 and IPv6 literals (IPv6 keeps its brackets, so it is not a Plain_DNS_Name and is escaped), names with "_", "%", or non-ASCII UTF-8, and hosts of any length. The type cannot hold an empty host or a control character, so the Host_Directory encoding below, which works on bytes, also covers every value it could ever be asked about.
 - The Batch_Byte_Limit counts the uncompressed bytes of the Elements written so far, as a running sum.
 - Batch_Open_Time is the `Clock::now` reading taken when the first Element is appended. It is raised to the previous Batch_Open_Time of the same Batch_Key when the reading is earlier, as the glossary defines.
 - The binary registers a Graceful_Shutdown hook that calls `SpoolHandle::shutdown`, and maps SIGHUP to `SpoolHandle::rotate_journal`. Foundation's `shutdown` module already reserves the hook ("the spool spec registers finalize all Batches"). SIGHUP handling is new in the binary.
 - On startup, the spool starts after the CA load and before any listener. The relay spec adds the listeners after it.
+
+### Amendments to completed specs
+
+The foundation spec is complete. Besides the Port additions below, the spool tasks.md records these as foundation amendments (spec-execution steering, "Specs That Are Expected to Evolve"), and no criterion of a completed spec changes:
+
+| Spec | Change | Reason |
+|---|---|---|
+| foundation, `xtask` | In `xtask/src/graph.rs`, `RECORD_ALLOWED_DEPS` (check `record-dependencies`, currently `bytes` only) gains `mitm-ports`. The test fixtures in that file and the layering unit tests change with it, and a new test shows that `mitm-record` depending on `mitm-spool`, `mitm-capture`, or an Adapter is still reported. | `mitm-record` carries `NormalizedHost`, which the relay design defines once in `mitm-ports`. Requirement 1 criterion 16 of the foundation spec allows the Ports crate dependency. |
+| foundation, `mitm-ports` | `target.rs` with `NormalizedHost`, `HostError`, and `is_plain_dns_name`, as the relay design specifies. The relay and spool tasks may run in either order, so the first one that needs it creates the module. | One definition of the host type for the Interceptor, the tap, the Capture_Engine, and the Spool_Writer. |
+| foundation, `crate-map.md` | The `mitm-record` note allows the Ports crate dependency. Already made with this design. | Keeps the steering equal to the `xtask` check. |
 
 ## Architecture
 
@@ -61,6 +71,7 @@ flowchart TD
     BIN --> FS
     BIN --> CLK
     SPL --> REC
+    REC --> PORTS
     SPL --> PORTS
     CAP -.-> REC
     FS --> PORTS
@@ -68,7 +79,7 @@ flowchart TD
     TK --> PORTS
 ```
 
-`mitm-capture` depends on `mitm-record` from the http-capture spec onward, and never on `mitm-spool`. The `spool-capture-edge` and `record-dependencies` checks of `xtask` already enforce both.
+`mitm-capture` depends on `mitm-record` from the http-capture spec onward, and never on `mitm-spool`. The `spool-capture-edge` check of `xtask` already enforces the first, and the `record-dependencies` check (after the change in "Amendments to completed specs") holds `mitm-record` to `bytes` and `mitm-ports`.
 
 ### Runtime structure
 
@@ -96,9 +107,9 @@ Domain_Core crates may use the `rt`, `sync`, and `macros` features of `tokio` (f
 
 ```text
 crates/mitm-record/src/
-  lib.rs           re-exports
+  lib.rs           re-exports, including `pub use mitm_ports::NormalizedHost` (no host.rs: the
+                   type is defined once, in `mitm-ports`)
   ids.rs           RunId, GeneratedId, IdGenerator, Sequence, SpoolTimestamp (26-character form)
-  host.rs          NormalizedHost
   text.rs          Text (UTF-8 string or base64 bytes), Field (name and value)
   payload.rs       Payload (Utf8, Base64, Spilled), PayloadTag
   http.rs          HttpExchange, InterimResponse, BodyState
@@ -132,7 +143,7 @@ crates/mitm-spool/tests/
 
 ### Dependency rules
 
-- `mitm-record`: `bytes` only (existing `record-dependencies` check).
+- `mitm-record`: `bytes` and `mitm-ports` (for `NormalizedHost`, which the relay design defines in `mitm-ports/src/target.rs`; Requirement 1 criterion 16 of the foundation spec permits the Ports crate dependency). `mitm-record` does not use the Port traits. It re-exports `NormalizedHost` and uses `is_plain_dns_name` only through the spool. The `record-dependencies` check of `xtask` currently allows `bytes` only, so it needs the change below.
 - `mitm-spool` `[dependencies]`: `mitm-record`, `mitm-ports`, `bytes`, `tokio` (`rt`, `sync`, `macros`), `zstd`, and `tracing` (structured logging, an allowed purpose; it does no I/O by itself). `[dev-dependencies]`: `mitm-testkit` (with `test-support`), `proptest`, `saphyr`, and `ayaml`. Base64 is encoded and decoded by a small function in `mitm-spool`, so no base64 crate is added.
 - `mitm-fs` adds `libc` for `renameat2` and `renamex_np`, because the standard library has no no-replace rename (`std::fs::rename` replaces an existing target). The advisory lock uses `std::fs::File::try_lock` and needs no `libc`. `mitm-fs` is an Adapter, so the unsafe FFI calls stay outside the Domain_Core. Each call has a `// SAFETY:` comment.
 - New entries in the root `[workspace.dependencies]`: `zstd = { version = "0.14", default-features = false }`, `libc = "0.2"`, `saphyr`, and `ayaml`, with versions pinned when the tasks add them. The task that adds them runs `cargo tree` and checks for Denied_Crates, as `dependency-policy.md` requires. `zstd` builds the reference C library through `zstd-sys` and links it statically, so the link check of Requirement 1 criterion 9 of the foundation spec still passes. A task confirms that on all four runners.
@@ -221,8 +232,9 @@ impl IdGenerator {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SpoolTimestamp { secs: u64, nanos: u32 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct NormalizedHost(String);
+/// Not defined here. `pub use mitm_ports::NormalizedHost;` in `lib.rs`, so the Interceptor, the
+/// Capture_Engine, and the Spool_Writer all use the one definition and its validation (relay
+/// design, "Host and target types"). `Eq` and `Hash` make it a `BatchKey` component.
 
 /// A captured byte string that is not a payload (Requirement 5.12).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -351,6 +363,8 @@ Spill_Files whose Record never arrives, or whose Batch fails before moving them,
 `<run>` is the 32-hex run id and `<counter>` a 16-hex value from the run's `IdGenerator`, so every Staging_File name contains the run id (Requirement 7 criterion 3) and is unique. A Staging_File name matches `^(batch|spill|manifest)_[0-9a-f]{32}_[0-9a-f]{16}\.tmp$` or `^check_[0-9a-f]{32}\.tmp$`. The startup sweep deletes only names that match (Requirement 2 criterion 14).
 
 Host directory names (Requirement 1 criteria 6 to 9):
+
+`layout::host_dir_name(&NormalizedHost)` calls `layout::host_dir_name_bytes(&[u8])`, which holds the rules below on raw bytes. The byte-level function uses `mitm_ports::is_plain_dns_name`, so there is one Plain_DNS_Name test. Property 2 runs on arbitrary byte strings through the byte-level function, which covers more than any `NormalizedHost` can hold.
 
 - A Plain_DNS_Name is used byte for byte.
 - Any other host becomes `_` followed by the host bytes, where each byte outside `[a-z0-9.-]` is written as `_` and two lowercase hex digits. `_` itself becomes `_5f`. A Plain_DNS_Name never starts with `_`, and inside the escaped form every `_` starts a 3-byte escape, so decoding is unambiguous and the mapping is injective. The result is never `.` or `..`, because it starts with `_`.
@@ -541,7 +555,7 @@ Envelope, the first keys of every Element (Requirement 5 criteria 2 and 9):
 | `record_id` | `str` | yes | The Record_Identifier. |
 | `capture_time` | `ts` | yes | The Capture_Time. |
 | `session_id` | `id` | yes | The Session_Identifier. |
-| `host` | `str` | yes | The Normalized_Host. |
+| `host` | `str` | yes | The Normalized_Host (`NormalizedHost::as_str`), with brackets for an IPv6 literal. The decoder reads it with `NormalizedHost::from_normalized`. |
 | `connection_id` | `id` | yes for `ws_*` and `sse_*` | The Connection_Identifier. |
 | `sequence` | `int` | yes for `ws_*`, `sse_*`, `session_*` | The sequence number within the connection or Session. |
 | `exchange` | `int` | yes for `http_exchange`, `ws_open`, `sse_open` | The Exchange_Number. |
@@ -900,7 +914,7 @@ The `prework` tool holds the analysis of every criterion. Criteria that the anal
 
 ### Property 2: Host directory names are safe and injective
 
-*For any* two different Normalized_Hosts of any bytes, their Host_Directory names differ. Each name uses only `[a-z0-9._-]`, is not `.` or `..`, has no `/`, equals the host for a Plain_DNS_Name, starts with `_` otherwise, and is at most 255 bytes for a host of at most 64 bytes. *For any* host whose name would exceed 255 bytes, no directory is created and its Batches fail.
+*For any* two different byte strings (and so for any two different Normalized_Hosts, including bracketed IPv6 literals, hosts with "_", "%", or non-ASCII UTF-8, and hosts of any length), their Host_Directory names differ. Each name uses only `[a-z0-9._-]`, is not `.` or `..`, has no `/`, equals the host for a Plain_DNS_Name, starts with `_` otherwise, and is at most 255 bytes for a host of at most 64 bytes. *For any* host whose name would exceed 255 bytes, no directory is created and its Batches fail.
 
 **Validates: Requirements 1.6, 1.7, 1.8, 1.9**
 
@@ -1008,7 +1022,7 @@ The `prework` tool holds the analysis of every criterion. Criteria that the anal
 
 ### Property 20: Records round-trip through their Elements
 
-*For any* Record, writing it as an Element and reading the Batch_File with each of the two YAML 1.2 core schema test parsers and the Record decoder gives back an equal Record from each. Inline payloads decode per their label, and file payloads are read from their Payload_File with the stated length. Header lists keep order, case, and repeats, byte strings that are not UTF-8 come back exactly, and every envelope key has the same name and meaning in every kind. Every payload larger than the Inline_Payload_Limit is a `file` payload whose Payload_File holds exactly its bytes, whether or not compression is on.
+*For any* Record, writing it as an Element and reading the Batch_File with each of the two YAML 1.2 core schema test parsers and the Record decoder (which reads `host` with `NormalizedHost::from_normalized`) gives back an equal Record from each. Inline payloads decode per their label, and file payloads are read from their Payload_File with the stated length. Header lists keep order, case, and repeats, byte strings that are not UTF-8 come back exactly, and every envelope key has the same name and meaning in every kind. Every payload larger than the Inline_Payload_Limit is a `file` payload whose Payload_File holds exactly its bytes, whether or not compression is on.
 
 **Validates: Requirements 5.2, 5.6, 5.7, 5.9, 5.11, 5.12, 8.1, 8.4**
 
@@ -1211,7 +1225,7 @@ Requirement 6 criteria 1 and 2 of the foundation spec and Requirement 5 criterio
 | Document | Category | Content |
 |---|---|---|
 | `spool-format.md` (new) | `project/` | The Spool layout and names, the identifier forms, the Element schema with value types, the reference Elements, and the schema version rule. Later specs add their keys here in the same change as this design's schema. Written with this design. |
-| `crate-map.md` | `project/` | No change with this design: no crate is added and no layer rule changes. The steering review task checks the `mitm-record` and `mitm-spool` roles against the code as built. |
+| `crate-map.md` | `project/` | No crate is added. The `mitm-record` note changes: it may depend on the Ports crate for shared host types, and `NormalizedHost` is defined once in `mitm-ports`. Done with the reconciliation of the host type. The steering review task checks the `mitm-record` and `mitm-spool` roles against the code as built. |
 | `ca-and-configuration.md` | `project/` | Rows for the spool settings. They are added when the settings exist in code, in the task that adds them, as its rule says. This design does not edit the table. |
 | `glossary.md` | `project/` | No change. Every term this design uses is defined there. |
 | `testing-with-port-doubles.md` | `practices/code-quality/` | The crash-image technique (`freeze_after`, `crash_image` for process and power loss), call-latency hooks with `on_call`, and the self-re-executing real-kill test. Added by the steering review task of this spec's tasks.md, against the code as built. |

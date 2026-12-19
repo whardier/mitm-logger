@@ -7,7 +7,7 @@ The relay spec delivers the connection pipeline with no capture attached. A clie
 The spec touches six crates:
 
 1. `mitm-intercept` (Adapter) holds the pipeline: listeners, Target identification, protocol classification, the ClientHello reader, upstream TLS, client TLS, the relay, the tunnel, and the plaintext seam.
-2. `mitm-ports` (Domain_Core) gains the tap interface, the `Target` and `NormalizedHost` types, and three methods of the transport Port.
+2. `mitm-ports` (Domain_Core) gains the tap interface, the `Target`, `NormalizedHost`, and `HostError` types (the one definition that `mitm-record` and the spool re-use), and three methods of the transport Port.
 3. `mitm-policy` (Domain_Core) gains the Host_Filter.
 4. `mitm-ca` (Adapter) gains Leaf_Certificate issuance with its cache, and the certificate retrieval responses.
 5. `mitm-testkit` gains the extra `MemTransport` behavior and a recording tap.
@@ -52,8 +52,8 @@ The requirements leave these points open. The design settles each one, and a cha
 ### Assumptions
 
 - A Transparent_Listener whose TLS ClientHello carries an IP literal as server name is treated like any other server name. Clients do not send IP literals as server names, and the Normalized_Host is whatever the client sent.
-- The Normalized_Host of an IPv6 literal keeps its brackets (`[::1]`). The glossary lists only the removal of the port and one trailing ".", and the lowercasing of ASCII letters. The spool spec decides how a Host_Directory name is derived from it.
-- `NormalizedHost` and `Target` live in `mitm-ports` because the tap interface carries them and the Interceptor cannot depend on `mitm-record`. The spool and capture specs may use them from there.
+- The Normalized_Host of an IPv6 literal keeps its brackets (`[::1]`) and is not rewritten to a canonical form, so `[::1]` and `[0:0:0:0:0:0:0:1]` are two Normalized_Hosts. The glossary lists only the removal of the port and one trailing ".", and the lowercasing of ASCII letters. The spool spec derives the Host_Directory name from the type by escaping every byte outside `[a-z0-9.-]`, so the brackets and colons need no special case there.
+- `NormalizedHost`, `HostError`, and `Target` are defined once, in `mitm-ports`, because the tap interface carries them and the Interceptor cannot depend on `mitm-record`. `mitm-record` depends on `mitm-ports` and re-exports `NormalizedHost`, so the spool and capture specs use that one definition and define no second host type. The type accepts every host that either spec can produce (see "Host and target types").
 - On Linux the operating system trust store is read once, when `UpstreamTls` is built at startup, because `rustls-platform-verifier` loads the roots in `Verifier::new_with_extra_roots`. A change to the store needs a restart there. The tasks confirm the behavior on macOS, where the verifier calls the Security framework.
 - `Leaf_Certificate` validity is 90 days, starting one hour before issuance to tolerate clock skew on the client. This is at most 397 days as Requirement 4 criterion 1 requires, and a cached certificate is replaced one day before it expires.
 - A host in an upstream address override is matched by its whole Normalized_Host, not by suffix.
@@ -66,7 +66,7 @@ The foundation spec is complete. The relay needs these additive changes to it, w
 | Spec | Change | Reason |
 |---|---|---|
 | foundation, `mitm-ports` | `ProxyTransport` gains `resolve`, `connect_addr`, and `is_local_ip` | Requirement 1 criteria 14 and 15 need the resolved addresses before connecting. |
-| foundation, `mitm-ports` | New `tap`, `target` modules and the `bytes` dependency | The Interceptor and the Capture_Engine meet only in `mitm-ports`. |
+| foundation, `mitm-ports` | New `tap`, `target` modules and the `bytes` dependency | The Interceptor and the Capture_Engine meet only in `mitm-ports`. `target` is also the home of the `NormalizedHost` that `mitm-record` re-uses. The spool and relay specs may be built in either order, so the task that finds `target.rs` missing creates it from this design, and the other spec uses it as it is. The `xtask` change that lets `mitm-record` depend on `mitm-ports` is in the spool tasks. |
 | foundation, `mitm-testkit` | `MemTransport` gains a host table, a local-address set, and a connection log. New `RecordingTap`. | Port doubles follow the Port (testing steering rule 3). |
 | foundation, `mitm-ca` | New `leaf` and `endpoint` modules. `CaKey` gains a crate-private `into_key_pair`. The workspace `rcgen` entry needs its `x509-parser` feature for `Issuer::from_ca_cert_der`. | Requirement 4 and Requirement 5 of this spec. |
 | foundation, `mitm-logger` | Relay settings in `Settings`, `ConfigFile`, and `cli`. `commands::run` binds, serves, and registers a shutdown hook. The `ca loaded` log entry gains `cert_url`. | Requirement 5 criterion 2 of the foundation spec. |
@@ -109,7 +109,7 @@ flowchart TD
 ### Dependency rules
 
 - `mitm-intercept` depends on `mitm-ports`, `mitm-policy`, `mitm-ca`, and `mitm-http1`. It does not depend on `mitm-capture`, `mitm-record`, `mitm-spool`, or `mitm-logger`. The capture spec implements `Tap` in `mitm-capture`, and the binary connects the two. This is the first edge between two Adapter crates (`mitm-intercept` to `mitm-ca`). `xtask` allows it, because `domain-layering` restricts only edges that leave the Domain_Core.
-- `mitm-ports` stays free of first-party dependencies. It gains `bytes`, which the foundation already permits as a buffer crate.
+- `mitm-ports` stays free of first-party dependencies. It gains `bytes`, which the foundation already permits as a buffer crate. `mitm-record` (spool spec) depends on `mitm-ports` for `NormalizedHost`, and `mitm-capture` and `mitm-spool` reach the type through `mitm-record` or `mitm-ports`. None of these edges involves `mitm-intercept`, which still depends on none of `mitm-capture`, `mitm-record`, and `mitm-spool`.
 - `mitm-policy` depends on `mitm-ports` only, and uses no `tokio` feature beyond what the Domain_Core crates enable.
 - Only `mitm-intercept` enables the `net` feature of `tokio` for sockets (through `TokioTransport`), and only Adapters use `tokio::time`. The Interceptor still waits through `Clock::sleep`.
 - `rustls`, `tokio-rustls`, and `rustls-platform-verifier` are direct dependencies of `mitm-intercept` only, under the TLS purpose of Requirement 2 criterion 3 of the foundation. `mitm-ca` adds no dependency.
@@ -126,6 +126,7 @@ flowchart TD
 | `tokio` (existing) | runtime | `mitm-intercept` | `net`, `io-util`, `rt`, `macros`, `sync` |
 | `tokio-util` (existing) | runtime | `mitm-intercept` | none (for `CancellationToken`) |
 | `tracing` (existing) | logging | `mitm-intercept` | none |
+| `proptest` (existing) | test tooling | `mitm-ports` dev-dependency, for `prop_host.rs` | none |
 
 `rustls` 0.24 exists only as development releases at the time of writing, so the design targets the stable 0.23 line. The tasks pin versions in `[workspace.dependencies]` after checking `cargo tree`. Test code adds `rcgen` (certificate generation for a test PKI) and `tempfile` to `mitm-intercept` dev-dependencies, both already in the workspace table.
 
@@ -134,7 +135,7 @@ flowchart TD
 ```text
 crates/mitm-ports/src/
   lib.rs                 Clock, FileSystem, ProxyTransport (+ resolve, connect_addr, is_local_ip)
-  target.rs              NormalizedHost, Target, HostError
+  target.rs              NormalizedHost, Target, HostError, is_plain_dns_name (the one definition)
   tap.rs                 Tap, TapConnection, TapChunk, TapDirection, ConnectionInfo, TlsInfo,
                          ListenerKind, CloseCause, NullTap
 crates/mitm-policy/src/
@@ -236,24 +237,37 @@ The Interceptor calls `resolve` and `connect_addr`, so that it sees the addresse
 
 ```rust
 /// The Target host after the normalization of the glossary: port removed, one trailing "."
-/// removed, ASCII letters lowercased. It comes from untrusted input and holds no control
-/// character, no whitespace, and no "/" or "@".
+/// removed, ASCII letters lowercased. It comes from untrusted input. The one definition of
+/// the type: `mitm-record` re-exports it and the spool carries it in every Record envelope.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NormalizedHost(String);
 
 impl NormalizedHost {
-    /// `host` holds no port. A bracketed IPv6 literal keeps its brackets.
+    /// The constructor for client input (the relay's side). `host` holds no port. It lowercases
+    /// ASCII letters, removes one trailing ".", and then validates. A bracketed IPv6 literal
+    /// keeps its brackets.
     pub fn new(host: &str) -> Result<Self, HostError>;
+    /// The constructor for a value that is already normalized (the spool's and the tests' side,
+    /// for example when a decoder reads an Element's `host`). It applies the same validation,
+    /// changes nothing, and fails with `NotNormalized` on an ASCII uppercase letter, so that
+    /// `NormalizedHost::from_normalized(h.as_str()) == Ok(h)` for every `h`. It does not remove
+    /// a trailing ".", because a host built from "a.." is "a." and must survive a round trip.
+    pub fn from_normalized(host: &str) -> Result<Self, HostError>;
     pub fn as_str(&self) -> &str;
     /// The host as a connect string: an IPv6 literal without brackets.
     pub fn connect_host(&self) -> &str;
-    /// The glossary's Plain_DNS_Name test.
+    /// The glossary's Plain_DNS_Name test, as `is_plain_dns_name(self.as_str().as_bytes())`.
     pub fn is_plain_dns_name(&self) -> bool;
     pub fn ip_literal(&self) -> Option<IpAddr>;
 }
 
+/// The glossary's Plain_DNS_Name test on raw bytes: one or more dot-separated non-empty labels
+/// of `[a-z0-9-]`, at most 253 bytes in all. Free of the type so that the spool's
+/// Host_Directory encoding can be tested on byte strings that no `NormalizedHost` holds.
+pub fn is_plain_dns_name(host: &[u8]) -> bool;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HostError { Empty, InvalidByte { offset: usize }, InvalidIpv6Literal }
+pub enum HostError { Empty, InvalidByte { offset: usize }, InvalidIpv6Literal, NotNormalized { offset: usize } }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Target {
@@ -262,7 +276,23 @@ pub struct Target {
 }
 ```
 
-`HostError` and the other error enums implement `Display` and `std::error::Error` by hand, as the foundation does.
+`HostError` and the other error enums implement `Display` and `std::error::Error` by hand, as the foundation does. `NormalizedHost` implements `Display` as `as_str`.
+
+Validation rules, shared by both constructors and chosen as the superset of what the relay and the spool need:
+
+- An empty host, or a host that is empty after the trailing "." is removed (a bare "."), is `Empty`.
+- A byte is `InvalidByte` when it is an ASCII control character, space, DEL, "/", "@", or "\\", with its offset in the input. Any other byte is accepted, including bytes of non-ASCII UTF-8, because the value is a `str`, the input comes from untrusted clients, and the spool escapes every byte outside `[a-z0-9.-]` in a Host_Directory name. No IDNA conversion is done. The relay's own parsers reach only ASCII, because `reg-name` and SNI are ASCII.
+- A "[" or "]" is accepted only as the first and last byte of a whole IPv6 literal. A host that starts with "[" must end with "]" and hold an IPv6 address between them, or it is `InvalidIpv6Literal`. Any other "[" or "]" is `InvalidByte`.
+- No maximum length. A long host is a valid `NormalizedHost`, is never a Plain_DNS_Name above 253 bytes, and the spool fails its Batches when its Host_Directory name would exceed 255 bytes (Requirement 1 criterion 9 of the spool spec).
+- A host with "%", "_", or any other printable byte is valid and is not a Plain_DNS_Name. Percent-escapes are not decoded.
+
+How each side uses the type:
+
+| Side | Constructor | Needs |
+|---|---|---|
+| Relay (`mitm-intercept`, `mitm-policy`) | `new` on the host that `parse_authority`, the Host header reader, and the server name reader cut out | Lowercasing, trailing "." removal, the error cases of Requirement 1 of this spec, `connect_host` for resolving, `ip_literal` |
+| Spool (`mitm-spool`) | None in production. A Record arrives with its host already built. Tests build hosts with `new` and decode Elements with `from_normalized`. | `as_str` for the `host` key, `is_plain_dns_name` and the byte-level function for the Host_Directory name |
+| Capture (`mitm-capture`, later specs) | Takes the host from `ConnectionInfo::target` and copies it into the Records of the Session | `Clone`, `Eq`, `Hash` for `BatchKey` |
 
 #### The tap interface (`tap.rs`)
 
@@ -778,6 +808,8 @@ Criteria that no property covers are verified by example, integration, or `xtask
 
 *For any* valid host (DNS name, IPv4 literal, or bracketed IPv6 literal) and any port from 1 to 65535, parsing the authority `host:port` returns the Normalized_Host with the port removed, one trailing "." removed, and ASCII letters lowercased, and the same port. Parsing the authority without the port returns the host and no port. For any absolute-form `http://` target, the Target port is 80 when the authority names none. For any input that is not a valid authority (empty host, userinfo, a port outside 1 to 65535, a bad bracketed literal, or a CONNECT authority without a port), the parser returns an error, and a CONNECT pipeline answers 400.
 
+*For any* string, `NormalizedHost::new` either fails or returns a host whose text has no ASCII uppercase letter, no ASCII control character, space, DEL, "/", "@", or "\\", and whose "[" and "]" appear only as the ends of one valid IPv6 literal. For every host `h` that `new` returns, `NormalizedHost::from_normalized(h.as_str())` returns `h`, and `from_normalized` returns an error for any string with an ASCII uppercase letter. `h.is_plain_dns_name()` equals the glossary's Plain_DNS_Name test on `h.as_str()`, which is false for every bracketed IPv6 literal and true for every IPv4 dotted-decimal literal.
+
 **Validates: Requirements 1.4, 1.5, 1.6, 1.9**
 
 ### Property 4: Classification is total, split independent, and prefix-safe
@@ -941,7 +973,7 @@ No error value carries a header value, a payload byte, or key material. Errors f
 | Test | File |
 |---|---|
 | Properties 1 and 2 | `crates/mitm-policy/tests/prop_host_filter.rs` |
-| Property 3 | `crates/mitm-intercept/tests/prop_authority.rs` |
+| Property 3 | `crates/mitm-intercept/tests/prop_authority.rs` (authorities), `crates/mitm-ports/tests/prop_host.rs` (`NormalizedHost`) |
 | Property 4 | `crates/mitm-intercept/tests/prop_classify.rs` |
 | Property 5 | `crates/mitm-intercept/tests/prop_client_hello.rs` |
 | Properties 6, 7, and 11 | `crates/mitm-intercept/tests/prop_routing.rs` |
