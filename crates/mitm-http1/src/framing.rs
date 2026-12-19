@@ -204,6 +204,26 @@ impl Ctx<'_, '_> {
         let mut anomalies = Vec::new();
         let mut conflict: Option<u64> = None;
 
+        // The head scanner leaves whitespace before the colon of a framing field
+        // to this function. Here the framing is certain, so each such field is
+        // one anomaly at its first whitespace byte, in received order and
+        // before the anomalies that compare field values.
+        for f in self.input.fields {
+            if !(name_is(f, b"content-length") || name_is(f, b"transfer-encoding")) {
+                continue;
+            }
+            let trimmed_len = f
+                .field
+                .name
+                .iter()
+                .rposition(|b| !is_ows(*b))
+                .map_or(0, |p| p.saturating_add(1));
+            if trimmed_len < f.field.name.len() {
+                let at = f.name_offset.saturating_add(trimmed_len as u64);
+                anomalies.push(self.anomaly(AnomalyKind::WhitespaceBeforeColon, at));
+            }
+        }
+
         if let (Some(first_cl), Some(first_te)) = (cl_fields.first(), te_fields.first()) {
             if ends_in_chunked(te_fields) {
                 conflict = Some(first_cl.name_offset.max(first_te.name_offset));
@@ -502,6 +522,81 @@ mod tests {
         assert_eq!(connect_err.framing, BodyFraming::UntilClose);
     }
 
+    #[test]
+    fn no_body_whitespace_before_colon_is_one_anomaly_per_framing_field() {
+        let h11 = Version::Http11;
+        // The first whitespace byte follows the 14-byte name at offset 100.
+        let cl = run(
+            Some(204),
+            MethodClass::Other,
+            h11,
+            &[field("Content-Length ", "1")],
+        )
+        .unwrap();
+        assert_eq!(cl.framing, BodyFraming::None);
+        assert_eq!(
+            cl.anomalies
+                .iter()
+                .map(|a| (a.kind, a.offset))
+                .collect::<Vec<_>>(),
+            vec![(AnomalyKind::WhitespaceBeforeColon, 114)]
+        );
+
+        // Transfer-Encoding with a tab and a space: the anomaly is at the tab,
+        // and it comes before the anomaly that compares values.
+        let te = run(
+            Some(304),
+            MethodClass::Other,
+            h11,
+            &[
+                field("Content-Length", "1"),
+                field("Transfer-Encoding\t ", "chunked"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            te.anomalies
+                .iter()
+                .map(|a| (a.kind, a.offset))
+                .collect::<Vec<_>>(),
+            vec![
+                (AnomalyKind::WhitespaceBeforeColon, 217),
+                (AnomalyKind::ConflictingFramingHeaders, 200),
+            ]
+        );
+
+        // A response to HEAD and a 2xx to CONNECT behave the same way.
+        let head = run(
+            Some(200),
+            MethodClass::Head,
+            h11,
+            &[field("Transfer-Encoding ", "chunked")],
+        )
+        .unwrap();
+        assert_eq!(head.anomalies.len(), 1);
+        let connect = run(
+            Some(200),
+            MethodClass::Connect,
+            h11,
+            &[field("Content-Length ", "1")],
+        )
+        .unwrap();
+        assert_eq!(connect.anomalies.len(), 1);
+    }
+
+    #[test]
+    fn body_bearing_whitespace_before_colon_is_only_the_error() {
+        let err = run(
+            Some(200),
+            MethodClass::Other,
+            Version::Http11,
+            &[field("Transfer-Encoding ", "chunked")],
+        )
+        .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::AmbiguousFramingField);
+        assert_eq!(err.offset, 100);
+    }
+
     /// Expected result of one table row: the framing and `(kind, offset)` of
     /// each anomaly, or the error kind and offset.
     type Expected = Result<(BodyFraming, Vec<(AnomalyKind, u64)>), (ErrorKind, u64)>;
@@ -595,14 +690,18 @@ mod tests {
             &[(TE, "chunked")],
             ok_none(),
         );
-        // A framing-field name with whitespace is not an error when no body can follow.
+        // A framing-field name with whitespace is one anomaly, not an error, when
+        // no body can follow. The name is at 100 and is 14 bytes long.
         row(
             "204 whitespace name",
             Some(204),
             other,
             h11,
             &[("Content-Length ", "1")],
-            ok_none(),
+            Ok((
+                BodyFraming::None,
+                vec![(AnomalyKind::WhitespaceBeforeColon, 114)],
+            )),
         );
         row(
             "HEAD CL conflict",

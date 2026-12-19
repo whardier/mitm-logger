@@ -349,7 +349,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - _Requirements: 3.3_
 
 - [ ] 15. Sync the spec and record its state
-  - [~] 15.1 Sync `design.md` to the code as built
+  - [x] 15.1 Sync `design.md` to the code as built
     - Update names, structure, and techniques that the implementation chose differently, without changing behavior; do not edit `requirements.md`
     - Re-read Requirement 3 and confirm that each criterion still names a test that exists
     - _Requirements: 3.1, 3.2, 3.3_

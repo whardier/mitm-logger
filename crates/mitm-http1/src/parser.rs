@@ -1534,6 +1534,59 @@ mod tests {
         }
     }
 
+    #[test]
+    fn bodyless_response_reports_whitespace_before_a_framing_colon_once() {
+        let head_request: &[u8] = b"HEAD /a HTTP/1.1\r\nHost: h\r\n\r\n";
+        // Each case: request, response, and the offset of the first whitespace
+        // byte in the response stream (a 17-byte status line, then the name).
+        let cases: [(&[u8], &[u8], u64); 2] = [
+            (
+                b"GET /a HTTP/1.1\r\nHost: h\r\n\r\n",
+                b"HTTP/1.1 204 No\r\nContent-Length : 5\r\n\r\n",
+                17 + 14,
+            ),
+            (
+                head_request,
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding\t: chunked\r\n\r\n",
+                17 + 17,
+            ),
+        ];
+        for (request, response, expected_offset) in cases {
+            for order in [[(C, request), (S, response)], [(S, response), (C, request)]] {
+                let (_, out) = push_all(&order);
+                let server = canonical(&out, S);
+                let found: Vec<(AnomalyKind, u64)> = server
+                    .iter()
+                    .filter_map(|e| match e {
+                        Event::Anomaly(a) => Some((a.kind, a.offset)),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(
+                    found,
+                    vec![(AnomalyKind::WhitespaceBeforeColon, expected_offset)]
+                );
+                assert!(!out.iter().any(|e| matches!(e, Event::Error(_))));
+            }
+        }
+    }
+
+    #[test]
+    fn body_bearing_response_whitespace_before_a_framing_colon_is_only_an_error() {
+        let (_, out) = push_all(&[
+            (C, b"GET /a HTTP/1.1\r\nHost: h\r\n\r\n"),
+            (S, b"HTTP/1.1 200 OK\r\nContent-Length : 5\r\n\r\n"),
+        ]);
+        let server = canonical(&out, S);
+        assert!(!server.iter().any(
+            |e| matches!(e, Event::Anomaly(a) if a.kind == AnomalyKind::WhitespaceBeforeColon)
+        ));
+        assert!(matches!(
+            server.last(),
+            Some(Event::Error(e)) if e.kind == ErrorKind::AmbiguousFramingField
+        ));
+    }
+
     fn framing_anomaly_before_switch(out: &[Event]) {
         let server = canonical(out, S);
         assert!(matches!(server.first(), Some(Event::ResponseHead(_))));

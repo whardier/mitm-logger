@@ -69,8 +69,10 @@ pub(crate) struct ScannedField {
     /// optional whitespace. For an empty value, where the value would start.
     pub value_offset: u64,
     /// Whether SP or HTAB sits between the name and the colon. `choose_framing`
-    /// turns this into `AmbiguousFramingField` for a framing field. The scanner
-    /// raises `WhitespaceBeforeColon` only for other fields.
+    /// turns this into `AmbiguousFramingField` for a framing field on a message
+    /// that can have a body, and into one `WhitespaceBeforeColon` anomaly on a
+    /// message that never has one. The scanner raises `WhitespaceBeforeColon`
+    /// only for other fields.
     pub ws_before_colon: bool,
 }
 

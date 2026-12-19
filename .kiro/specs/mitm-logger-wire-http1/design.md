@@ -31,8 +31,10 @@ The requirements leave these points open. The design settles each one, and a cha
 
 - **Event identity under splitting (Requirement 1 criterion 1).** The parser emits body bytes as they arrive (criterion 6), so the boundaries between `BodyData` events depend on the boundaries of the `push` calls. The design therefore defines "the same Passive_Events" as equal after merging each run of consecutive `BodyData` events of one message into one event. Every other event, including every offset, is identical without any merging. The merge is the function `canonical` of the tests.
 - **Terminal state is per direction (Requirement 1 criteria 4 and 10).** If one error made both directions terminal, the events of the other direction would depend on whether its bytes were pushed before or after the error, and criterion 10 would fail. A terminal direction ignores further input. The other direction keeps parsing, and treats the terminal direction as closed when it needs a fact from it.
+- **A protocol switch ends HTTP/1.x parsing in both directions (Requirement 2 criteria 7 and 8).** `Upgrade` and `Tunnel` move both directions to `Switched`, drop every held byte, and clear every gate. A direction that already reported an `Error` stays `Terminal`, so a later switch does not hide that error. A switch response whose own framing is an error emits that `Error` and ends only its own direction. The request direction holds the bytes after a CONNECT or Upgrade request until the final response is known, because they are HTTP only if the response does not switch.
+- **The end of a direction waits at a gate (Requirement 2 criterion 12 with criterion 1.10).** `end` is final input, but a direction that waits for the other one cannot report `IncompleteHead` or `IncompleteBody` yet, because the held bytes may hold whole messages. It finishes when the gate is released, so the events of a direction do not depend on when `end` is called relative to the other direction's calls.
 - **Requirement 2 criterion 9 applies where the headers decide the framing.** A request, or a response that can have a body, with both Content-Length and a chunked Transfer-Encoding, or with conflicting Content-Length values, ends that direction with an error event. For a response that never has a body (to HEAD, 1xx, 204, 304, or a 2xx to CONNECT) the same headers cannot change the framing, so they produce an anomaly under Requirement 1 criterion 11.
-- **Framing headers are never guessed.** Whitespace before the colon of `Content-Length` or `Transfer-Encoding`, and a Transfer-Encoding in an HTTP/1.0 message, end the direction with an error, because peers disagree on what they mean and a wrong guess misaligns every later message. The same whitespace on any other field is an anomaly (Requirement 2 criterion 13).
+- **Framing headers are never guessed.** Whitespace before the colon of `Content-Length` or `Transfer-Encoding`, and a Transfer-Encoding in an HTTP/1.0 message, end the direction with an error when the message can have a body, because peers disagree on what they mean and a wrong guess misaligns every later message. On a message that never has a body they are ignored, since the framing is `None` whatever they say. The same whitespace on any other field is an anomaly (Requirement 2 criterion 13).
 - **Event offsets are stream offsets.** Every offset counts the bytes pushed in one direction, from 0, including bytes that were deferred.
 
 ### Assumptions
@@ -70,7 +72,7 @@ flowchart TD
 
 ### Dependency rules
 
-- `mitm-http1` depends on `bytes` and nothing else. It declares `#![forbid(unsafe_code)]` already, and gains the lint block below. Its test code depends on `proptest`.
+- `mitm-http1` depends on `bytes` and nothing else. It declares `#![forbid(unsafe_code)]` and the lint block below. Its test code depends on `proptest`.
 - No crate other than `mitm-capture`, and possibly `mitm-intercept` for the first request head, depends on `mitm-http1`. The crate map allows any crate to depend on a Wire_Crate, and the relay spec chooses.
 - The crate has no `tokio` dependency. It never names `std::fs`, `std::net`, `std::time`, or `std::thread`. `cargo xtask check` does not enforce this for a Wire_Crate: its source scan (`domain-source-scan`) covers only the Domain_Core crates, it checks Wire_Crates only for `#![forbid(unsafe_code)]` (`forbid-unsafe`) and `Instant::now` (`instant-now-only-in-clock`), and it has no rule that limits a Wire_Crate to `bytes`. Review, `cargo tree`, and `dependency-policy.md` enforce those two rules here.
 - The Passive_Parser contract is enforced by steering and by the tests of this spec, not by a trait, as the Key decisions table explains.
@@ -100,22 +102,23 @@ crates/mitm-http1/
   Cargo.toml                 bytes (dependency), proptest (dev-dependency)
   src/
     lib.rs                   lint block, module declarations, public re-exports
-    event.rs                 Event and every event payload type
+    event.rs                 Event and every event payload type, DirectionState
     parser.rs                Parser, per-direction state, gates, pairing queue
     head.rs                  HeadScanner: request line, status line, header block, trailer block
     body.rs                  BodyDecoder: length, chunked, until-close
-    framing.rs               choosing the framing from the head and the paired request
+    framing.rs               choose_framing: the framing from the head fields and the paired request
     print.rs                 print_head, print_chunk, print_trailer (see Pretty printing)
     token.rs                 byte classes of RFC 9110 and RFC 9112
-    slice.rs                 checked slicing helpers for Bytes and BytesMut
+    slice.rs                 checked slicing helpers for slices, Bytes, and BytesMut
   tests/
-    support/mod.rs           model, wire writer, generators, canonical, runner
+    support/mod.rs           model, wire writer, generators, canonical, runner (with unit tests)
+    support_unit.rs          runs the unit tests of support/mod.rs on their own
     prop_split_invariance.rs
     prop_interleaving.rs
-    prop_never_panics.rs
+    prop_never_panics.rs     Property 8 and Property 9
     prop_roundtrip.rs
     prop_fields.rs
-    prop_framing.rs
+    prop_framing.rs          Property 6 and Property 7
     prop_pairing.rs
     prop_framing_errors.rs
     prop_anomalies.rs
@@ -124,11 +127,13 @@ crates/mitm-http1/
     conformance.rs
     examples.rs
     regressions.rs
-    regressions/             input files, one per past fuzz finding
+    vectors/                 hand-written wire bytes of the RFC 9112 examples (*.http, *.raw) and README.md
+    regressions/             input files, one per past fuzz finding or hand-written seed (*.bin)
 fuzz/                        outside the Workspace
   Cargo.toml                 its own [workspace], depends on mitm-http1 by path and on libfuzzer-sys
   fuzz_targets/http1.rs
-  corpus/http1/              seed inputs from the conformance vectors
+  corpus/http1/              committed seed inputs (c2s-*, s2c-*, conv-*, reg-*); libFuzzer's own
+                             40-hex-named inputs are gitignored
 ```
 
 ## Components and Interfaces
@@ -197,7 +202,8 @@ pub enum Version {
 /// A header or Trailer field. `name` is every byte before the colon, as received,
 /// so whitespace before the colon is kept. `value` is every byte after the colon
 /// with leading and trailing optional whitespace removed. A value that was folded
-/// keeps its line breaks.
+/// (obsolete line folding) has its lines joined with one SP; the line breaks stay
+/// in the head's `raw` bytes only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Field {
     pub name: Bytes,
@@ -207,7 +213,8 @@ pub struct Field {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestHead {
     pub ordinal: u64,
-    /// Stream offset of the first byte of the request line.
+    /// Stream offset of the first byte of the request line. Leading empty lines
+    /// that precede it are not part of the head (see `AnomalyKind::LeadingEmptyLine`).
     pub offset: u64,
     /// Every byte of the head, from the request line through the blank line,
     /// exactly as received. `method`, `target`, and every `Field` slice it.
@@ -221,7 +228,9 @@ pub struct RequestHead {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResponseHead {
     pub ordinal: u64,
+    /// Stream offset of the first byte of the status line.
     pub offset: u64,
+    /// Every byte of the head, exactly as received.
     pub raw: Bytes,
     pub version: Version,
     pub status: u16,
@@ -270,7 +279,8 @@ pub struct IncompleteBody {
     pub received: u64,
 }
 
-/// The direction ended inside a head. `received` counts the bytes of the partial head.
+/// The direction ended inside a head. `offset` is the stream offset of the first
+/// byte of the partial head, and `received` counts its bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IncompleteHead {
     pub direction: Direction,
@@ -341,7 +351,9 @@ impl Event {
 pub enum DirectionState {
     /// Parsing, or waiting for the other direction.
     Active,
-    /// `end` was called and everything pushed has been processed.
+    /// `end` was called and its handling is finished: everything pushed has been
+    /// processed and the events that the end reveals were emitted. A direction that
+    /// still waits at a gate stays `Active` until the gate is released.
     Ended,
     /// An error event was emitted. Further input is ignored.
     Terminal,
@@ -349,25 +361,32 @@ pub enum DirectionState {
     Switched,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Parser { /* private */ }
+
+impl Default for Parser { /* Parser::new() */ }
 
 impl Parser {
     pub fn new() -> Self;
     pub fn push(&mut self, direction: Direction, input: &[u8], out: &mut Vec<Event>);
     pub fn end(&mut self, direction: Direction, out: &mut Vec<Event>);
     pub fn state(&self, direction: Direction) -> DirectionState;
-    /// Bytes held in head buffers and deferred input. Never exceeds the bytes pushed.
+    /// Bytes held in head buffers, chunked-body trailer buffers, and deferred input.
+    /// Never exceeds the bytes pushed.
     pub fn buffered_bytes(&self) -> usize;
 }
 ```
+
+The crate root declares `pub mod event`, `pub mod parser`, and `pub mod print`, and re-exports every type above, `Parser`, `HeadView`, `print_head`, `print_chunk`, and `print_trailer`. `body`, `framing`, `head`, `slice`, and `token` are private modules.
 
 The sequence of events of one message is fixed:
 
 - A request is `RequestHead`, `BodyStart`, zero or more `BodyData`, then `BodyEnd`.
 - A final response is the same with `ResponseHead`. Any number of `Interim` events precede its `ResponseHead`.
-- A 101 or CONNECT 2xx response is `ResponseHead` followed by `Upgrade` or `Tunnel`, with no `BodyStart`.
-- `Anomaly` events for a head precede its head event, because the scanner finds them before the blank line. Anomalies about framing follow the head event, because they come from the decision that follows the head. Anomalies in the Trailer block precede `BodyEnd`.
+- A 101 or CONNECT 2xx response is `ResponseHead` followed by `Upgrade` or `Tunnel`, with no `BodyStart`. The `Anomaly` events of the switch (`UnsolicitedUpgrade`, then the framing anomalies) come between them.
+- `Anomaly` events for a head precede its head event, because the scanner finds them before the blank line. Anomalies about framing follow the head event, because they come from the decision that follows the head. For a response that waits at a gate, `ResponseWithoutRequest` and the framing anomalies follow `ResponseHead` and precede `BodyStart`. Anomalies in a Trailer block, and bare-LF anomalies of chunk lines, precede `BodyEnd`.
+- A request whose framing is an error emits one `Error` and no `RequestHead`, because the framing decision comes before the head event. A final response emits `ResponseHead` before its framing is decided, since the decision may have to wait for the request, so a framing `Error` of a response follows its `ResponseHead`.
+- `Interim` is followed by the framing anomalies of its fields, if any, and by no other event.
 - `IncompleteBody` or `IncompleteHead` replaces the events that the missing bytes would have produced. An `Error` ends the direction and nothing follows it from that direction.
 
 `MessageRef.direction` repeats the direction for consumers that key a map by message. The `ordinal` is not an Exchange_Number. The Capture_Engine assigns Exchange_Numbers, and maps ordinals to them.
@@ -413,13 +432,13 @@ pub enum ErrorKind {
 |---|---|---|---|
 | `BareLineFeed` | A line ends in LF with no CR before it, in a head, a Trailer block, or a chunk line | The LF | 2.13 |
 | `ObsoleteLineFolding` | A header line starts with SP or HTAB and continues the previous field | The first byte of the continuation line | 2.11, 2.13 |
-| `WhitespaceBeforeColon` | SP or HTAB between a field name and its colon, on a field other than a framing field | The first whitespace byte | 2.13 |
+| `WhitespaceBeforeColon` | SP or HTAB between a field name and its colon, on a field other than Content-Length and Transfer-Encoding. The scanner raises it. A framing field with this whitespace is `AmbiguousFramingField` on a message that can have a body, and on a message that never has one `choose_framing` raises it, once per such field | The first whitespace byte | 2.13 |
 | `InvalidFieldValueOctet` | A value byte outside VCHAR, obs-text, SP, and HTAB, including a CR not followed by LF. One anomaly per field value | The first such byte | 2.13 |
 | `MissingReasonPhrase` | A status line with the status code and no SP and reason after it | The byte after the status code | 2.13 |
-| `LeadingEmptyLine` | An empty line before a request line, which RFC 9112 section 2.2 says a server should ignore. One anomaly per line | The line's first byte | 1.11 |
-| `RepeatedContentLength` | Several Content-Length values, all equal | The first repeated value | 1.11 |
-| `ContentLengthIgnored` | A Transfer-Encoding without chunked as its final coding makes the framing until-close, and a Content-Length is present | The Content-Length field | 1.11 |
-| `ConflictingFramingHeaders` | Content-Length conflicts, or both framing headers appear, on a message that never has a body | The second offending field | 2.9, 1.11 |
+| `LeadingEmptyLine` | An empty line before a request line, which RFC 9112 section 2.2 says a server should ignore. One anomaly per line, and a `BareLineFeed` at its LF when it ends without a CR. The line is not part of `raw` | The line's first byte (its CR, or its LF when it has no CR) | 1.11 |
+| `RepeatedContentLength` | Several Content-Length values, all equal. One anomaly per message | The first byte of the first repeated value | 1.11 |
+| `ContentLengthIgnored` | A Transfer-Encoding without chunked as its final coding makes the framing until-close, and a Content-Length is present | The first byte of the first Content-Length field name | 1.11 |
+| `ConflictingFramingHeaders` | Content-Length values that differ, or Content-Length with a chunked Transfer-Encoding, on a message that never has a body. One anomaly per message | For Content-Length with chunked, the later of the two field names. For differing values, the first byte of the name of the first differing Content-Length field (the earlier offset, when both conflicts occur) | 2.9, 1.11 |
 | `UnsolicitedUpgrade` | A 101 response whose request carried no Upgrade header. The parser still switches, because the bytes after a 101 are no longer HTTP | The response's status line | 2.7 |
 | `ResponseWithoutRequest` | A response ordinal with no request, after the request direction closed. The body is framed as for an unknown method | The response's status line | 2.5 |
 
@@ -428,13 +447,13 @@ pub enum ErrorKind {
 | `InvalidRequestLine` | Not exactly method SP target SP version, a method that is not a token, an empty target, or a byte outside the allowed set | The first offending byte |
 | `InvalidStatusLine` | Not version SP three digits, optionally SP and a reason, or a CTL byte in the line | The first offending byte |
 | `InvalidVersion` | A version token other than `HTTP/1.0` and `HTTP/1.1` | The version's first byte |
-| `InvalidLineEnding` | A CR that is not followed by LF in a start line, a field name, or a chunk line | The CR |
-| `InvalidFieldLine` | A field line with no colon, an empty or non-token name, or a continuation line with no field before it | The first offending byte |
-| `AmbiguousFramingField` | Whitespace before the colon of Content-Length or Transfer-Encoding, or a Transfer-Encoding in an HTTP/1.0 message | The field name's first byte |
+| `InvalidLineEnding` | A CR that is not followed by LF in a start line, a field name, a Trailer line outside a value, or a chunk-size line. A CR inside a field value is an `InvalidFieldValueOctet` anomaly instead | The CR |
+| `InvalidFieldLine` | In a head: a field line with no colon, an empty or non-token name, or a continuation line with no field before it. In a Trailer block the same conditions are `InvalidChunkFraming` | The first offending byte. For a line with no colon, the first byte of its line ending |
+| `AmbiguousFramingField` | On a message that can have a body: whitespace before the colon of Content-Length or Transfer-Encoding, or a Transfer-Encoding in an HTTP/1.0 message | The field name's first byte (for Transfer-Encoding in HTTP/1.0, the first such field) |
 | `InvalidContentLength` | A Content-Length value that is empty, has a non-digit, or exceeds `u64::MAX` | The value's first byte |
-| `ConflictingContentLength` | Content-Length values that differ | The first differing value |
-| `ContentLengthWithChunked` | A body-bearing message with Content-Length and a chunked Transfer-Encoding | The second of the two fields |
-| `UnsupportedTransferEncoding` | A request whose Transfer-Encoding does not end in chunked | The value's first byte |
+| `ConflictingContentLength` | Content-Length values that differ, on a body-bearing message | The first byte of the first differing value |
+| `ContentLengthWithChunked` | A body-bearing message with Content-Length and a chunked Transfer-Encoding | The first byte of the later of the two field names |
+| `UnsupportedTransferEncoding` | A request whose Transfer-Encoding does not end in chunked | The first byte of the value of the last Transfer-Encoding field |
 | `InvalidChunkSize` | A chunk-size line with no hex digit first, or a byte that is not hex, SP, HTAB, `;`, or a line ending | The offending byte |
 | `ChunkSizeOverflow` | A chunk size above `u64::MAX` | The digit that overflows |
 | `InvalidChunkFraming` | Chunk data not followed by CRLF or LF, or an invalid Trailer line | The offending byte |
@@ -446,40 +465,59 @@ pub enum ErrorKind {
 
 ```rust
 struct Side {
-    /// Bytes pushed so far, and offset of the next byte to process.
-    pushed: u64,
-    consumed: u64,
+    /// Stream offset of the next byte to process. Bytes in `deferred` follow it.
+    offset: u64,
     phase: Phase,
-    ended: bool,
-    /// Unprocessed input kept while `gate` is set, starting at offset `consumed`.
+    /// Ordinal of the next message of this direction.
+    ordinal: u64,
+    /// Unprocessed input kept while `gate` is set, starting at offset `offset`.
     deferred: BytesMut,
     gate: Option<Gate>,
-    ordinal: u64,
+    /// `end` was called. Later input is ignored.
+    ended: bool,
+    /// The end of input has been handled: nothing more is emitted for this side.
+    finished: bool,
 }
 
 enum Phase {
+    /// Scanning the next head.
     Head(HeadScanner),
+    /// Decoding the body of one message.
     Body { message: MessageRef, decoder: BodyDecoder },
+    /// Waiting at a gate. The side's `gate` holds what the head needs.
+    Awaiting,
     Terminal,
     Switched,
+}
+
+/// A response head whose framing waits for its request.
+struct PendingResponse {
+    message: MessageRef,
+    /// Stream offset of the first byte of the status line.
+    offset: u64,
+    version: Version,
+    status: u16,
+    fields: Vec<ScannedField>,
 }
 
 /// What a direction waits for before it may process more input.
 enum Gate {
     /// ServerToClient: the head of response `n` is out, and its framing needs request `n`.
-    RequestHead(u64),
-    /// ServerToClient: response `n` would switch protocols and needs request `n` complete.
-    RequestEnd(u64),
-    /// ClientToServer: request `n` carried CONNECT or Upgrade, and what follows it
-    /// depends on the response.
+    RequestHead(Box<PendingResponse>),
+    /// ServerToClient: the head of a 101 or CONNECT 2xx response is out, and the
+    /// switch event needs request `n` complete.
+    RequestEnd(Box<PendingResponse>),
+    /// ClientToServer: request `n` carried CONNECT or Upgrade and is complete, and
+    /// what follows it is HTTP only if the final response to it does not switch.
     Outcome(u64),
 }
 
 struct RequestInfo {
     ordinal: u64,
     method: MethodClass,
+    /// The protocols of every Upgrade header of the request, comma separated and trimmed.
     upgrade: Vec<Bytes>,
-    /// Set when the request message is complete.
+    /// Stream offset just past the request, once the request message is complete.
     end_offset: Option<u64>,
 }
 
@@ -490,93 +528,127 @@ enum MethodClass {
 }
 ```
 
-`push` appends to `pushed`, then either processes the input or, when the direction has a gate, appends it to `deferred`. After every `push` and `end`, `settle` runs until nothing changes:
+`push` returns at once when the direction has `ended`, or is `Terminal` or `Switched`. Otherwise it appends the input to `deferred` when the direction has a gate (an offset that would overflow ends the direction with `ErrorKind::Internal`), or processes it. After every `push` and `end`, `settle` runs until nothing changes. For each direction, client first:
 
-1. For each direction that is not gated on an unmet condition and has deferred input, take the deferred bytes and process them as input.
-2. Processing a request head appends a `RequestInfo`. Processing a request end sets `end_offset`. Processing a final response head pops the matching `RequestInfo` and may open or close gates of the other direction.
-3. A gate is met when its condition holds, or when the direction it waits for is closed. A direction is closed when it is `Terminal`, `Switched`, or `ended` with nothing deferred and no gate.
+1. When the direction has a gate and the gate is met, `release` clears the gate, finishes the response head it held (for `RequestHead` and `RequestEnd`), and processes the deferred bytes. That may set a new gate.
+2. Otherwise, when the direction has `ended`, is not `finished`, and has no gate, `finish_end` handles the end of its input (see "The end of a direction").
 
-Processing a byte slice runs a loop over `Phase`:
+A gate is met when its condition holds, or when the direction it waits for is closed. The conditions are: for `RequestHead(p)`, request `p.ordinal` is in the pairing queue. For `RequestEnd(p)`, that request has its `end_offset` (or is no longer in the queue). For `Outcome(n)`, the server's ordinal is above `n`. A direction is closed when it is `finished`, `Terminal`, or `Switched`.
 
-- `Head`: the `HeadScanner` consumes bytes until the blank line, emitting anomalies as it finds them. At the blank line it freezes the head buffer, builds the head event, and decides what follows (below).
-- `Body`: `BodyDecoder::feed` consumes bytes and emits `BodyData` for the body bytes, and `BodyEnd` when the body completes. For a length of `n`, the decoder copies at most the remaining `n` bytes of the slice. Bytes after the end start the next head in the same call.
+Processing a byte slice runs a loop over `Phase`. When the direction has a gate, the rest of the slice goes to `deferred` and the loop stops.
+
+- `Head`: the `HeadScanner` consumes bytes until the blank line, emitting anomalies as it finds them. At the blank line it hands back the scanned head, and the parser decides what follows (below). A scanner error has already appended its `Error`, and the direction is `Terminal`.
+- `Body`: `BodyDecoder::feed` consumes bytes and emits `BodyData` for the body bytes, and `BodyEnd` when the body completes. For a length of `n`, the decoder copies at most the remaining `n` bytes of the slice. Bytes after the end start the next head in the same loop. A request that completes records its `end_offset`, and one that carries CONNECT or an Upgrade header and has no final response yet sets `Gate::Outcome` on `ClientToServer`.
+- `Awaiting`: never reached while the side has a gate, because the gate check comes first.
 - `Terminal` and `Switched`: the slice is dropped.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Head
     Head --> Body: head complete, framing known
-    Head --> Gated: response head, request not yet known
-    Gated --> Body: gate met
+    Head --> Awaiting: response head, request not yet known or not yet complete
+    Awaiting --> Body: gate met, ordinary response
+    Awaiting --> Switched: gate met, 101 or CONNECT 2xx
     Body --> Head: BodyEnd
-    Head --> Held: request with CONNECT or Upgrade is complete
-    Held --> Head: outcome is not a switch, or response direction closed
-    Head --> Switched: 101, or 2xx to CONNECT
-    Held --> Switched: switch outcome
+    Head --> Switched: 101 or CONNECT 2xx, request complete
     Head --> Terminal: error event
     Body --> Terminal: error event
-    Held --> Terminal: error event
+    Awaiting --> Terminal: framing error after the gate
+    Head --> Ended: end, no gate
+    Body --> Ended: end, no gate
 ```
+
+The `Outcome` gate is not a phase of its own: the client direction stays in `Head`, holds every later byte in `deferred`, and leaves the gate when the response direction has produced the final response to that request, or has closed. A switch drops the held bytes.
+
+#### The end of a direction
+
+`end` marks the direction `ended`. A direction that still has a gate cannot be finished, because the bytes it holds may contain more messages. `settle` finishes it after the gate is released, and then `finish_end` runs: a `Head` phase that holds any byte (a pending CR included) emits `IncompleteHead` with the offset of its first byte and the bytes it received. A `Body` phase calls `BodyDecoder::end`, which emits `BodyEnd` for an until-close body, `IncompleteBody` for a length or chunked body, and nothing for a body of framing `None`. The direction then reports `DirectionState::Ended`, and counts as closed for the other direction's gates. Input pushed after `end` is ignored. A second `end` does nothing. A terminal or switched direction stays silent.
 
 #### Deciding what follows a head
 
 For a request head, in order:
 
-1. Record `RequestInfo { method, upgrade, end_offset: None }`. The method is `Head`, `Connect`, or `Other`, compared case-sensitively as RFC 9110 requires.
-2. Choose the framing under "Body framing" below. A framing error emits one `Error` and ends the direction.
-3. Emit `RequestHead` and `BodyStart`. A request with framing `None` emits `BodyEnd` at once and sets `end_offset`.
-4. When the request message completes and its method is CONNECT, or it carries an Upgrade header, set `Gate::Outcome(n)` on `ClientToServer`. Everything pushed after the request goes to `deferred`.
+1. Choose the framing under "Body framing". A framing error emits one `Error` and ends the direction. No `RequestHead` is emitted.
+2. Advance the ordinal and record `RequestInfo { method, upgrade, end_offset: None }`. The method is `Head`, `Connect`, or `Other`, compared case-sensitively as RFC 9110 requires.
+3. Emit `RequestHead`, the framing anomalies, and `BodyStart`. A request with framing `None` completes at once: the decoder emits `BodyEnd` and the request gets its `end_offset`.
+4. When the request completes and its method is CONNECT, or it carries an Upgrade header, set `Gate::Outcome(n)` on `ClientToServer`. Everything pushed after the request goes to `deferred`.
 
 For a response head:
 
-1. A status of 100 to 199 other than 101 emits `Interim` with the pending ordinal, and does not advance the ordinal. It needs no request information, so it never waits.
-2. A final response emits `ResponseHead`, then needs `RequestInfo` for its ordinal. When it is not yet known, set `Gate::RequestHead(n)` on `ServerToClient`, and defer the rest of the input. When the request direction is closed and has no request `n`, emit `Anomaly(ResponseWithoutRequest)` and continue as if the method were `Other`.
-3. Status 101 and CONNECT with a 2xx status need the request complete as well. When `end_offset` is not set, set `Gate::RequestEnd(n)`.
-4. A 101 emits `Upgrade` (with `Anomaly(UnsolicitedUpgrade)` first when the request had no Upgrade header). A CONNECT 2xx emits `Tunnel`. Before either event, and after `UnsolicitedUpgrade`, the parser runs "Body framing" on the response and emits its anomalies (for example `ConflictingFramingHeaders`). The framing is certain (`None`) for both, so this step never produces an `Error`. Both events set `Switched` on both directions, drop every deferred byte, and clear every gate.
-5. Any other final response chooses its framing under "Body framing" below, pops the `RequestInfo`, emits `BodyStart`, and advances the ordinal. A non-2xx response to CONNECT and a response to an Upgrade request that is not 101 are ordinary responses: the request's special treatment applies only to a 2xx or 101 status.
-6. Either `RequestInfo` popped in step 2 or 5 carries `end_offset: None` only when the request body is still open on a pipelined connection; that case cannot occur because a server's final response to request `n` implies, on a byte-exact single connection, nothing about request `n + 1`, so the response simply keeps the `Gate::RequestHead` condition unmet until the request direction supplies it. The gate mechanism, not an assumption about ordering, is what makes this safe.
+1. A status of 100 to 199 other than 101 emits `Interim` with the pending ordinal, then any framing anomalies of its fields, and does not advance the ordinal. It needs no request information, so it never waits.
+2. A final response emits `ResponseHead`. When request `n` is in the pairing queue, or the request direction is closed, the parser goes on to step 3. Otherwise it sets `Gate::RequestHead` and the direction becomes `Awaiting`.
+3. When request `n` exists and the response switches (status 101, or a 2xx status to CONNECT), the parser needs the request complete. With its `end_offset` known it switches (step 4). When the request direction is closed with the request incomplete, it switches with the request direction's current offset as `request_offset`. Otherwise it sets `Gate::RequestEnd` and the direction becomes `Awaiting`.
+4. A switch removes the request from the queue and emits `Anomaly(UnsolicitedUpgrade)` first when a 101 answers a request with no Upgrade header. It then runs "Body framing" on the response and emits its anomalies (for example `ConflictingFramingHeaders`). The framing is certain (`None`) for both, so this step never produces an `Error`. It then emits `Upgrade` or `Tunnel`, with the protocols of the response's Upgrade header, or those of the request when the response names none. Both directions become `Switched`, except a direction that already reported an `Error`, which stays `Terminal`. Every deferred byte is dropped, every gate is cleared, and the pairing queue is emptied.
+5. Any other final response takes its request out of the queue. With no request (the request direction closed first), it emits `Anomaly(ResponseWithoutRequest)` and frames the body as for an unknown method. This includes a 101 or a CONNECT 2xx with no request, because there is no request offset to report: it is an ordinary response, and a 101 has framing `None`. The parser then chooses the framing under "Body framing". A framing error emits one `Error` after the `ResponseHead` and ends the direction without advancing the ordinal. Otherwise it advances the ordinal and emits the framing anomalies and `BodyStart`. A non-2xx response to CONNECT, and a response other than 101 to an Upgrade request, are ordinary responses.
+
+Both gates exist because the byte-exact connection gives no order between the two directions. The gate mechanism, not an assumption about ordering, keeps the events of each direction independent of how the two directions interleave.
 
 #### Body framing (Requirement 2 criterion 3)
 
-`choose_framing(message, head, request)` returns `BodyFraming` or an error, following RFC 9112 section 6.3 in this order:
+`choose_framing(&FramingInput) -> Result<FramingOutcome, ParseError>` takes the message reference, the version, the status (`None` for a request), the method class of the paired request, and the header fields with the stream offset of each field's name and value. It returns the `BodyFraming` and the anomalies it found, or the error that leaves the framing undeterminable. It follows RFC 9112 section 6.3 in this order:
 
-1. A response to a HEAD request, a 1xx response, a 204, or a 304: `None`. Framing headers present are checked under "Framing header validation" and may produce an anomaly but never change this outcome.
-2. A 2xx response to CONNECT: `None` (the tunnel event follows instead of a body). Like a 101, it is still passed through this decision, and its framing anomalies are reported before `Upgrade` or `Tunnel`.
+1. A message that never has a body (a response to HEAD, a 1xx including 101, a 204, a 304, or a 2xx to CONNECT) has framing `None`, and this step never fails. It reports `ConflictingFramingHeaders` when Content-Length values differ or a Content-Length comes with a chunked Transfer-Encoding, and `RepeatedContentLength` for equal repeats. It ignores unparseable Content-Length values, and Transfer-Encoding on an HTTP/1.0 message. It also reports one `WhitespaceBeforeColon` anomaly for each Content-Length or Transfer-Encoding field with whitespace before its colon, at the first whitespace byte, in received field order and before `RepeatedContentLength` and `ConflictingFramingHeaders`; the scanner skips these fields so that no anomaly is raised twice. On a body-bearing message the same whitespace is the error of step 2 and raises no anomaly.
+2. Whitespace before the colon of a Content-Length or Transfer-Encoding field is `AmbiguousFramingField`, at the first such field.
 3. Transfer-Encoding is present:
    - On an HTTP/1.0 message: `AmbiguousFramingField` (Requirement 2 criterion 13 treats HTTP/1.0 chunking as a framing-relevant deviation, so it is an error, not an anomaly, because guessing the length wrong desyncs the stream).
-   - Ending in `chunked` (case-insensitively, exactly the token `chunked` as the last coding): `Chunked`. A Content-Length present at the same time is `ContentLengthWithChunked` (Requirement 2 criterion 9) when the message can have a body, else `ConflictingFramingHeaders` (Requirement 1 criterion 11).
+   - Ending in `chunked` (case-insensitively, exactly the token `chunked` as the last non-empty coding over all Transfer-Encoding fields): a Content-Length at the same time is `ContentLengthWithChunked` (Requirement 2 criterion 9), otherwise `Chunked`.
    - Not ending in `chunked`: for a request, `UnsupportedTransferEncoding` (a client must not send an unparseable body). For a response, `UntilClose`, with `ContentLengthIgnored` when Content-Length is also present.
-4. No Transfer-Encoding, Content-Length is present: every Content-Length value (the field may repeat) is parsed. Values that differ are `ConflictingContentLength` on a body-bearing message, `ConflictingFramingHeaders` otherwise. Equal repeats are `RepeatedContentLength` as an anomaly, keeping the value. Otherwise `ContentLength(n)`.
+4. No Transfer-Encoding, Content-Length is present: every Content-Length value (the field may repeat) is parsed in order. A value that is not digits that fit in `u64` is `InvalidContentLength`. Values that differ are `ConflictingContentLength`. Equal repeats give one `RepeatedContentLength` anomaly and keep the value. Otherwise `ContentLength(n)`.
 5. Neither header: a request is `None`. A response is `UntilClose`.
 
-A request never gets `UntilClose`: the client's connection close could not be observed in time to free the server's parser, so `None` is used for a request with no length header, matching RFC 9112.
+A request never gets `UntilClose`: the client's connection close could not be observed in time to free the server's parser, so `None` is used for a request with no length header, matching RFC 9112. An HTTP/1.0 request without Content-Length therefore emits `BodyStart` with framing `None` and `BodyEnd` at once.
 
 ### HeadScanner
 
-`HeadScanner` reads one head a byte range at a time, tolerant of split input: it holds the bytes of the current line in a `BytesMut` until the line ends, then classifies the line and appends to a fixed structure (method/target/version or version/status/reason, then fields). It recognizes a line ending as CRLF or bare LF (`BareLineFeed` anomaly), and a continuation line (leading SP or HTAB) as obsolete folding appended to the previous field's value with the fold bytes replaced by a single SP in the parsed value while `raw` keeps the original bytes (`ObsoleteLineFolding` anomaly). A lone CR not followed by LF before the scanner sees the next byte is held pending: if the next byte is LF they form one line ending, otherwise `InvalidLineEnding`.
+`HeadScanner` reads one head, tolerant of input split at any byte. It is byte driven: `HeadScanner::new(kind, ordinal, start_offset)` takes the kind of head (`HeadKind::Request`, `HeadKind::Response`, or `HeadKind::Trailer(direction)` for the Trailer block of a chunked body, which has no start line), the ordinal for its anomalies, and the stream offset of the first byte it will see. `feed(input, out)` returns the number of bytes it used and a `ScanStatus`: `NeedMore`, `Done(ScannedHead)`, or `Failed` (the `Error` is already in `out`, and the scanner ignores further input). A `Done` consumes only up to the blank line, and the caller starts the next head at the rest of the slice.
 
-Field name bytes are checked against the `token` character class of RFC 9110 section 5.6.2. A name followed by SP or HTAB before the colon is `WhitespaceBeforeColon` for an ordinary field, and routes into `AmbiguousFramingField` when the name, trimmed, case-insensitively equals `content-length` or `transfer-encoding` (Requirement 2 criterion 13). Field values are checked byte by byte against `field-vchar` extended with obs-text (0x80-0xFF), SP, and HTAB; the first disallowed byte in a value raises one `InvalidFieldValueOctet` anomaly for that field and the byte is kept in `raw` and in the parsed value. A status line with no SP after the three digits sets `reason` to an empty `Bytes` and raises `MissingReasonPhrase`. The head ends at an empty line; the scanner finds it by tracking whether the current line is empty at its line ending.
+A `ScannedHead` holds the stream offset of the start line, `raw` (every byte from the start line through the blank line, frozen once), the `StartLine` (`Request`, `Response`, or `Trailer`, whose byte strings slice `raw`), and the fields. Each `ScannedField` holds the public `Field`, the stream offsets of its name and its value (for `choose_framing`), and `ws_before_colon`.
+
+The scanner keeps every byte of the head so far in one `BytesMut` and checks each byte as it arrives, with a small state machine for the start line and another for the position inside a field line. A bad byte fails at that byte, so garbage fails at its first offending byte and no size limit is needed. It recognizes a line ending as CRLF or bare LF (`BareLineFeed` anomaly). A CR is held pending until the next byte shows whether it ends the line: if the next byte is LF they form one line ending, otherwise the CR is `InvalidLineEnding`, except inside a field value, where it is an `InvalidFieldValueOctet` anomaly. Empty lines before a request line raise `LeadingEmptyLine` and are not kept in `raw`.
+
+A continuation line (leading SP or HTAB) raises `ObsoleteLineFolding` and is joined to the previous field: the parsed value joins the trimmed lines with one SP, and `raw` keeps the original bytes. Field name bytes are checked against the `token` class of RFC 9110 section 5.6.2. A name followed by SP or HTAB before the colon keeps that whitespace in `Field.name` and sets `ws_before_colon`. The scanner raises `WhitespaceBeforeColon` for it unless the trimmed name is `content-length` or `transfer-encoding`, which `choose_framing` handles. Value bytes are checked against `field-vchar` extended with obs-text, SP, and HTAB; the first disallowed byte in a field value raises one `InvalidFieldValueOctet` anomaly for that field, and the byte stays in `raw` and in the parsed value. A status line with no SP after the three digits has an empty `reason` and raises `MissingReasonPhrase`. The head ends at an empty line after the start line.
+
+The scanner also exposes `buffered_bytes()` (the length of the head buffer), `position()`, `head_offset()`, and `in_progress()`, which `Parser` uses for `buffered_bytes()` and for `IncompleteHead`.
 
 ### BodyDecoder
 
 ```rust
 enum BodyDecoder {
     None,
-    Fixed { remaining: u64 },
-    UntilClose,
-    Chunked(ChunkState),
+    Fixed { remaining: u64, received: u64 },
+    UntilClose { received: u64 },
+    Chunked(ChunkDecoder),
+}
+
+struct ChunkDecoder {
+    state: ChunkState,
+    /// Stream offset of the next byte.
+    pos: u64,
+    /// Body bytes emitted so far.
+    received: u64,
 }
 
 enum ChunkState {
-    Size { line: BytesMut },
-    Extension { size: u64, line: BytesMut },
+    Size { size: u64, any: bool, cr: Option<u64> },
+    Extension { size: u64, cr: Option<u64> },
     Data { remaining: u64 },
-    DataCrlf { pending_cr: bool },
-    Trailer { fields: Vec<Field>, current: Option<Field>, scanner: HeadScanner },
+    DataCrlf { cr: Option<u64> },
+    Trailer(Box<HeadScanner>),
+    Failed,
+}
+
+enum Feed {
+    Continue,
+    Done { consumed: usize },
+    Failed,
 }
 ```
 
-`Fixed` and `UntilClose` copy input directly into `BodyData` events with no parsing. `Chunked` runs the chunk grammar of RFC 9112 section 7.1: a chunk-size line (hex digits, an optional `;` extension ignored after a validity check, then a line ending, with `BareLineFeed` applying here too), chunk data of that length emitted as `BodyData`, a line ending after the data, and a last chunk of size zero followed by a Trailer block parsed with the same `HeadScanner` used for heads. `ChunkSizeOverflow` is raised if the accumulated hex value would exceed `u64::MAX` before the next digit is added, so the check never computes an overflowing value. `UntilClose` ends only at `end`, which emits `BodyEnd` with no trailers; any other decoder at `end` emits `IncompleteBody` with the bytes received so far.
+`BodyDecoder::feed(message, input, out)` returns `Result<Feed, ErrorKind>`; the `Err` is `ErrorKind::Internal` only, and the parser turns it into an `Error` event. The decoder is not `Clone` or `Eq`. `BodyDecoder::chunked(start_offset)` takes the stream offset of the first body byte, so that the anomalies and errors of the chunk grammar carry stream offsets.
+
+`None` completes at its first `feed` with `BodyEnd` and consumes nothing. `Fixed` and `UntilClose` copy input directly into `BodyData` events with no parsing, and `received` counts the bytes emitted. `Chunked` runs the chunk grammar of RFC 9112 section 7.1 one byte at a time, except that chunk data is copied as a slice. It reads the chunk size into a number as digits arrive and holds no line buffer. Extension bytes after the digits are checked (`field-vchar`, SP, HTAB) and ignored, a line ending ends the line (with `BareLineFeed` applying here too), chunk data of that length is emitted as `BodyData`, and a line ending follows the data. A size of zero starts the Trailer block, which a `HeadScanner` in trailer mode parses. It emits the same anomalies as for a head, and an invalid Trailer line is `InvalidChunkFraming`. `BodyEnd` carries its fields. `ChunkSizeOverflow` is raised when the value is already above `u64::MAX >> 4` and one more digit arrives, so the check never computes an overflowing value.
+
+At `end`, `UntilClose` emits `BodyEnd` with no trailers, `Fixed` and `Chunked` emit `IncompleteBody` with the body bytes received so far (chunk framing is not counted), and `None` emits nothing.
 
 ### Pretty printing
 
@@ -584,16 +656,20 @@ Requirement 2 and Requirement 1 ask for parsing. This design adds a printer beca
 
 ```rust
 /// Renders a RequestHead or ResponseHead and its fields back to the bytes RFC 9112
-/// would accept, using CRLF line endings and no obsolete folding, regardless of the
-/// anomalies the original wire bytes carried. Trailer fields render the same way.
+/// would accept, using CRLF line endings, no obsolete folding, and no whitespace
+/// before a colon, regardless of the anomalies the original wire bytes carried.
+/// A response status renders as three digits, and an empty field value renders as
+/// `Name:` with no trailing SP.
 pub fn print_head(head: &HeadView<'_>) -> Bytes;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeadView<'a> {
     Request(&'a RequestHead),
     Response(&'a ResponseHead),
 }
 
-/// Renders one chunk: the size in lowercase hex, CRLF, the data, CRLF.
+/// Renders one chunk: the size in lowercase hex, CRLF, the data, CRLF. Empty data
+/// renders as "0\r\n\r\n", so a caller prints the last chunk with `print_trailer`.
 pub fn print_chunk(data: &[u8]) -> Bytes;
 
 /// Renders the last chunk and its Trailer fields: "0\r\n", each field, "\r\n".
@@ -664,7 +740,7 @@ Prework for every acceptance criterion of this spec is recorded with the `prewor
 | 2.7 | EXAMPLE | Upgrade naming the protocol: a handful of concrete Upgrade values |
 | 2.8 | EXAMPLE | CONNECT tunnel event: one concrete sequence |
 | 2.9 | PROPERTY | Conflicting length/chunked framing is an error, Property 11 |
-| 2.10 | EXAMPLE | HTTP/1.0, connection closes after one response: a conformance vector |
+| 2.10 | EXAMPLE | HTTP/1.0, connection closes after one response: one concrete exchange in `tests/examples.rs`, and a conformance vector for the until-close response |
 | 2.11 | PROPERTY | Bare LF, obsolete folding, any-case header names preserved, folded into Property 5 and Property 10 |
 | 2.12 | PROPERTY | Incomplete body at connection end, Property 13 |
 | 2.13 | PROPERTY | Anomaly kinds and the header/line kept as received, Property 10 |
@@ -715,7 +791,7 @@ Thirteen properties remain, numbered 1 to 13.
 
 ### Property 6: Body length is determined per RFC 9112 section 6
 
-*For any* response status code and request method pair and *for any* combination of a present-or-absent Content-Length and a present-or-absent chunked Transfer-Encoding that is not itself a framing conflict, the `BodyFraming` that `Parser` reports equals the value the reference table of RFC 9112 section 6.1 to 6.3 assigns: `None` for a response to HEAD and for 1xx (other than 101), 204, and 304; `Chunked` when chunked Transfer-Encoding with no conflict is present; `ContentLength(n)` when only a well-formed Content-Length is present; and `UntilClose` for any other response with neither header, with a request in the equivalent case instead framed as `None`.
+*For any* response status code and request method pair and *for any* combination of a present-or-absent Content-Length and a present-or-absent chunked Transfer-Encoding that is not itself a framing conflict, the `BodyFraming` that `Parser` reports equals the value the reference table of RFC 9112 section 6.1 to 6.3 assigns: `None` for a response to HEAD and for 204 and 304 (a `BodyStart` with framing `None`, then `BodyEnd`); for a 1xx other than 101, no `BodyStart` at all, because the parser reports an `Interim` event, which has no body; for a 2xx to CONNECT, no `BodyStart` either, because the parser reports a `Tunnel` event instead of a body (the table's `None`); `Chunked` when chunked Transfer-Encoding with no conflict is present; `ContentLength(n)` when only a well-formed Content-Length is present; and `UntilClose` for any other response with neither header, with a request in the equivalent case instead framed as `None`. The 101 response is left to Property 3 and the example tests.
 
 **Validates: Requirements 2.3**
 
@@ -733,7 +809,7 @@ Thirteen properties remain, numbered 1 to 13.
 
 ### Property 9: The parser never panics
 
-*For any* arbitrary byte sequence, of any length, split in any way, pushed to either or both directions in any order, interspersed with `end` calls, `Parser::push` and `Parser::end` return normally (no panic, no abort) and leave `Parser` in a state where `buffered_bytes()` returns a value no greater than the total bytes pushed and not yet accounted for in an emitted event.
+*For any* arbitrary byte sequence, of any length, split in any way, pushed to either or both directions in any order, interspersed with `end` calls, `Parser::push` and `Parser::end` return normally (no panic, no abort), including for pushes after `end`, and after every call `buffered_bytes()` returns a value no greater than the total bytes pushed so far.
 
 **Validates: Requirements 1.8**
 
@@ -751,7 +827,7 @@ Thirteen properties remain, numbered 1 to 13.
 
 ### Property 12: Buffered memory is bounded by undelivered input, not by message size
 
-*For any* sequence of `push` calls that together deliver a head of length H followed by N bytes of a body whose complete length is M (H, N, and M unconstrained), at every point before the head's blank line is seen `buffered_bytes()` does not exceed the number of head bytes delivered so far, and once the body has started `buffered_bytes()` does not exceed a constant independent of M and N (the decoder holds no body bytes between calls).
+*For any* sequence of `push` calls that together deliver a head of length H followed by N bytes of a body whose complete length is M (H, N, and M unconstrained), at every point before the head's blank line is seen `buffered_bytes()` does not exceed the number of head bytes delivered so far, and once the body has started `buffered_bytes()` does not exceed a constant independent of M and N (the decoder holds no body bytes between calls; the test uses 64 bytes, and once the head is complete the parser holds nothing of it).
 
 **Validates: Requirements 1.6**
 
@@ -771,12 +847,14 @@ Thirteen properties remain, numbered 1 to 13.
 | Content-Length with chunked Transfer-Encoding, on a body-bearing message | `choose_framing` | `Error(ContentLengthWithChunked)`, direction `Terminal` |
 | Same two conditions above, on a message that can never have a body | `choose_framing` | `Anomaly(ConflictingFramingHeaders)`, direction stays `Active`, framing is `None` |
 | Transfer-Encoding on a request that does not end in `chunked` | `choose_framing` | `Error(UnsupportedTransferEncoding)`, direction `Terminal` |
-| Invalid chunk-size line, chunk-size overflow, or missing chunk-data line ending | `BodyDecoder::Chunked` | `Error` with the matching `ErrorKind`, direction `Terminal` |
-| Bare LF, obsolete folding, whitespace before a non-framing colon, a disallowed-but-representable value octet, a missing reason phrase, a leading empty line, or a repeated equal Content-Length | `HeadScanner` / `choose_framing` | `Anomaly` with the matching `AnomalyKind`, parsing continues, the field or line is kept as received |
+| Invalid chunk-size line, chunk-size overflow, missing chunk-data line ending, or invalid Trailer line | `BodyDecoder::Chunked` | `Error` with the matching `ErrorKind`, direction `Terminal` |
+| Bare LF (in a head, a chunk line, or a Trailer block), obsolete folding, whitespace before a non-framing colon, a disallowed-but-representable value octet, a missing reason phrase, a leading empty line, or a repeated equal Content-Length | `HeadScanner` / `BodyDecoder::Chunked` / `choose_framing` | `Anomaly` with the matching `AnomalyKind`, parsing continues, the field or line is kept as received |
 | A 101 response to a request with no Upgrade header | response head handling | `Anomaly(UnsolicitedUpgrade)`, then `Upgrade` and `Switched` as usual |
 | A final response with no matching `RequestInfo` after the request direction has closed | response head handling | `Anomaly(ResponseWithoutRequest)`, body framed as for an unknown method, parsing continues |
-| Connection ends mid-head | `end` | `IncompleteHead` with bytes received, direction becomes `Ended` |
-| Connection ends mid-body | `end` | `IncompleteBody` with bytes received, direction becomes `Ended` |
+| `end` while the direction waits at a gate | `settle` | Nothing yet. The direction finishes, and emits what its end reveals, when the gate is released, which may be in a later call |
+| Connection ends mid-head | `end` | `IncompleteHead` with the offset of the head's first byte and the bytes received, direction becomes `Ended` |
+| Connection ends mid-body of known length or chunked | `end` | `IncompleteBody` with bytes received, direction becomes `Ended` |
+| Connection ends in an until-close body | `end` | `BodyEnd` with no trailers, direction becomes `Ended` (the close is how that body ends) |
 | A checked arithmetic operation fails (unreachable by any input) | any module | `Error(Internal)`, direction `Terminal`. No panic. |
 
 `Parser` never returns a `Result` from `push` or `end`: every failure is reported as an `Event`, per the Passive_Parser contract. There is no error type that crosses the public API as a Rust `Result`; `ParseError` and `Anomaly` are plain data inside `Event`.
@@ -785,13 +863,13 @@ Thirteen properties remain, numbered 1 to 13.
 
 ### Approach
 
-- **Property-based tests** use `proptest`, at a minimum of 100 cases per property (Properties 1, 2, 9, and 10, which build longer byte streams, run at the `proptest` default of 256 cases; Property 4, which drives certificate-free but still nontrivial generation, runs at 128; every other property runs at the `proptest` default). Each test is tagged with a doc comment `Feature: mitm-logger-wire-http1, Property N: <title>` and the `**Validates: Requirements ...**` line from the design. Generators build only valid shapes directly (a `Field` strategy that produces a valid token name and a valid value, a chunk strategy that produces a valid size and payload), never filtering arbitrary strings after the fact, per `testing-with-port-doubles.md`.
+- **Property-based tests** use `proptest`, at a minimum of 100 cases per property. Every property sets its count with `ProptestConfig::with_cases`: 256 cases for Properties 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, and 13, and 128 cases for Property 4, whose round trip prints and reparses whole conversations. Each test is tagged with a doc comment `Feature: mitm-logger-wire-http1, Property N: <title>` and the `**Validates: Requirements ...**` line from the design. Generators build only valid shapes directly (a `Field` strategy that produces a valid token name and a valid value, a chunk strategy that produces a valid size and payload), never filtering arbitrary strings after the fact, per `testing-with-port-doubles.md`.
 - **A shared model** in `tests/support/mod.rs` builds wire bytes from a structured `Message` (head, fields, body or chunk list) so that Properties 1 through 7, 10, 11, and 13 generate a `Message`, render it once as the reference "single slice" bytes, and compare the parser's events against events computed from the `Message` directly (expected fields, expected framing, expected body bytes) rather than against a second parser. This avoids a model/implementation that could share the same bug as the parser being tested.
 - **`canonical(events)`** merges consecutive `BodyData` events of one message, per the split-invariance interpretation, and is unit-tested on fixed examples in `tests/support/mod.rs` before the properties use it.
-- **Unit and example tests** (`tests/examples.rs`) cover Requirement 2 criteria 6, 7, 8, and 10: an Interim 103 followed by a 200, a 101 switch naming `websocket`, a CONNECT 2xx tunnel, and an HTTP/1.0 request with no Content-Length whose connection then ends (expect `IncompleteBody` with `received: 0`, which for an HTTP/1.0 response with no length header is indistinguishable from "no body" until the connection closes, matching real server behavior).
-- **Conformance tests** (`tests/conformance.rs`) parse the request and message examples of RFC 9112 Appendix (and the chunked example of section 7.1.3), asserting the exact field values, reason phrases, and chunk payloads the RFC text gives.
-- **Regression tests** (`tests/regressions.rs`) replay every file added to `tests/regressions/` by a fuzz finding, each as one `#[test]`, feeding the file's bytes to one direction and asserting no panic and a well-formed event sequence (every `BodyStart` eventually closed by `BodyEnd`, `IncompleteBody`, or ended by `Error`).
-- **Fuzzing**: `fuzz/fuzz_targets/http1.rs` feeds arbitrary bytes, split on an arbitrary cut point into the two directions in an arbitrary interleaving (derived deterministically from the fuzz input itself, so the corpus explores both content and interleaving), to one `Parser`, and asserts that `push` and `end` return normally and that `buffered_bytes()` stays within the bound of Property 12. CI runs it for at least 60 seconds with no crash, hang, or out-of-memory failure (Requirement 3 criterion 2), using the time-bounded run mode of `cargo fuzz run`. The seed corpus starts from the RFC 9112 conformance vectors and from every file in `tests/regressions/`.
+- **Unit and example tests** (`tests/examples.rs`) cover Requirement 2 criteria 6, 7, 8, and 10: an Interim 103 followed by a 200, a 101 switch naming `websocket`, a CONNECT 2xx tunnel, and an HTTP/1.0 exchange. An HTTP/1.0 request with no Content-Length has framing `None` and ends at once with `BodyEnd`. The response has no length header, so its framing is `UntilClose`, and `end` of the server direction emits `BodyEnd` (even when no body byte arrived, as `http10_response_closing_before_any_body_byte_has_empty_body` checks). `IncompleteBody` applies only to a body of known length or a chunked body. Unit tests beside the code in each module (`event.rs`, `head.rs`, `body.rs`, `framing.rs`, `parser.rs`, `print.rs`, `slice.rs`, `token.rs`) cover the scanner, the chunk grammar, the framing table, the gates, and the checked slicing helpers.
+- **Conformance tests** (`tests/conformance.rs`) replay the wire bytes in `tests/vectors/`, which are written by hand from the examples of RFC 9112 sections 2.2, 3.2, 3.3, 4, 5.2, 6.2, 6.3, 7.1, 7.1.1, 7.1.2, and 7.1.3, and assert the exact field values, reason phrases, and chunk payloads the RFC text gives. No third-party HTTP library produced or checks them.
+- **Regression tests** (`tests/regressions.rs`) replay every `tests/regressions/*.bin` file, whether a fuzz finding or a hand-written seed, in one `#[test]`. Each file is replayed into each direction alone, once whole and once one byte at a time, and a `.c2s.bin` and `.s2c.bin` pair is also replayed as one conversation in both orders. The test asserts no panic, `buffered_bytes()` within the bytes pushed, and a well-formed event sequence (every `BodyStart` eventually closed by `BodyEnd` or `IncompleteBody`, or ended by `Error`, and no event of a direction after its `Error`). A second test checks that the hand-written seeds are present.
+- **Fuzzing**: `fuzz/fuzz_targets/http1.rs` takes its schedule from the input. Byte 0 picks the cut point that splits the rest into a client stream and a server stream, byte 1 picks which direction ends first, and each following byte picks a direction (bit 7) and a `push` size (the low seven bits plus one), so the corpus explores content, splitting, and interleaving together. It asserts that `push` and `end` return normally, that `buffered_bytes()` never exceeds the bytes pushed so far (the bound of Property 9), that no event of a direction follows an `Error` of that direction, and that the direction's state is `Terminal` once its `Error` has been emitted. CI runs it for 60 seconds with `-max_total_time=60 -timeout=10`, so a panic, an out-of-memory result, or a hang fails the run (Requirement 3 criterion 2). The committed seed corpus in `fuzz/corpus/http1` holds the conformance vectors (`c2s-*`, `s2c-*`), their request and response pairs (`conv-*`), and the regression files (`reg-*`). A failure that fuzzing finds becomes a `.bin` file in `tests/regressions/` and, when it is a logic error, a unit test beside the code, as `switch_keeps_a_direction_that_already_failed_terminal` in `parser.rs` did.
 - **No integration test** exists in this spec: the crate has no network or filesystem behavior to integrate. The relay and http-capture specs add integration tests that exercise `mitm-http1` through a real connection.
 
 ### Requirements coverage
@@ -843,9 +921,11 @@ Thirteen properties remain, numbered 1 to 13.
 | Shared model, generators, `canonical` | `crates/mitm-http1/tests/support/mod.rs` |
 | Conformance vectors | `crates/mitm-http1/tests/conformance.rs` |
 | Interim, Upgrade, CONNECT, HTTP/1.0 examples | `crates/mitm-http1/tests/examples.rs` |
+| Conformance wire bytes | `crates/mitm-http1/tests/vectors/` |
+| Unit tests of the shared support code | `crates/mitm-http1/tests/support_unit.rs` (runs the tests in `support/mod.rs`) |
 | Fuzz regressions | `crates/mitm-http1/tests/regressions.rs`, `crates/mitm-http1/tests/regressions/*.bin` |
-| Fuzz target | `fuzz/fuzz_targets/http1.rs` |
-| Requirement 3 criterion 3 | `.github/workflows/ci.yml` (existing steps, which already run on pull requests to `main` and pushes to `main` on four runners) plus a new `fuzz` job. `cargo fuzz` needs a nightly toolchain, so the job installs nightly and `cargo-fuzz` on one Linux runner and runs `cargo fuzz run http1 -- -max_total_time=60` from the repository root. The four-runner matrix is unchanged. |
+| Fuzz target | `fuzz/fuzz_targets/http1.rs`, with the seed corpus in `fuzz/corpus/http1/` |
+| Requirement 3 criterion 3 | `.github/workflows/ci.yml` (existing steps, which already run on pull requests to `main` and pushes to `main` on four runners) plus the `fuzz` job (`Fuzz http1`). `cargo fuzz` needs a nightly toolchain, so the job installs nightly and `cargo-fuzz` on one `ubuntu-24.04` runner and runs `cargo fuzz run http1 -- -max_total_time=60 -timeout=10` from the repository root. The four-runner matrix is unchanged. |
 
 ### Steering to review or update
 

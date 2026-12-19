@@ -217,6 +217,7 @@ fn hand_written_seeds_are_present() -> Result<(), String> {
         "connect-2xx.s2c.bin",
         "unsolicited-101.s2c.bin",
         "truncated-chunked.c2s.bin",
+        "bodyless-ws-before-colon.s2c.bin",
     ] {
         if !dir.join(name).is_file() {
             return Err(format!("missing seed {name}"));
