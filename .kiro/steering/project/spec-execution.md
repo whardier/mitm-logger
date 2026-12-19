@@ -19,7 +19,7 @@ This file is loaded whenever a file under `.kiro/specs/` is read or written. It 
 
 Last updated: 2026-12-19
 
-- foundation: requirements drafted. design.md complete. tasks.md not started.
+- foundation: requirements drafted. design.md complete. tasks.md drafted, no task started.
 - wire-http1: requirements drafted. design.md not started. tasks.md not started.
 - relay: requirements drafted. design.md not started. tasks.md not started.
 - spool: requirements drafted. design.md not started. tasks.md not started.
