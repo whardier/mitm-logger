@@ -70,7 +70,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
 
 ✅ One Cargo workspace with shared edition, MSRV, and dependency table
 ✅ Port traits in `mitm-ports`, with in-memory doubles in `mitm-testkit`
-✅ `cargo xtask check` and `cargo deny check bans` enforcing architecture and dependency policy
+✅ `cargo xtask check` and `cargo deny check bans` enforcing architecture and dependency policy _(Withdrawn by A1: `cargo deny` is removed; dependency policy is steering and review.)_
 ✅ `mitm-logger ca init`, `ca export`, `ca fingerprint`, and `run` (CA load and signal wait only)
 ✅ Flag over Config_File over default settings, with validation
 ✅ Structured logging that never prints secrets
@@ -95,7 +95,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
 - `time` - `OffsetDateTime` arithmetic for certificate validity
 - `proptest` - strategies, `ProptestConfig`, async tests
 - `tempfile` - temporary directories
-- `cargo-deny` - `[bans]` and `[graph]` configuration
+- `cargo-deny` - `[bans]` and `[graph]` configuration _(Withdrawn by A1.)_
 - `cargo_metadata` or `serde_json` - reading `cargo metadata` output for `xtask`
 
 **Example Context7 queries:**
@@ -103,7 +103,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
 - "rcgen CertificateParams is_ca key_usages not_before not_after"
 - "clap derive global argument subcommand ValueEnum"
 - "tokio signal unix SignalKind terminate interrupt"
-- "cargo-deny bans deny crate exclude-dev"
+- "cargo-deny bans deny crate exclude-dev" _(Withdrawn by A1.)_
 
 **Don't assume you know the API. Don't use outdated patterns. Check Context7 first.**
 
@@ -125,7 +125,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Every manifest inherits edition, `rust-version`, `publish`, and dependency versions from the root, and uses `path` dependencies for first-party crates
     - The four Wire_Crates and `mitm-record` start with `#![forbid(unsafe_code)]` in `lib.rs`
     - _Requirements: 1.1, 1.2, 1.3, 1.12, 1.13, 1.16_
-  - [x] 1.3 Create `deny.toml` and `policy/allowed-deps.toml`
+  - [x] 1.3 Create `deny.toml` and `policy/allowed-deps.toml` _(Withdrawn by A1.1: both files deleted.)_
     - `deny.toml` bans every Denied_Crate of the glossary, never sets `exclude-dev`, and sets `all-features = true`
     - `policy/allowed-deps.toml` has an entry for every crate, as the design lists them
     - Run `cargo deny check bans` and confirm it passes
@@ -170,7 +170,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
 
 - [x] 4. Implement `xtask` checks
   - [x] 4.1 Create `xtask` with the `cargo xtask check` entry point
-    - Load `cargo metadata` and the allow list
+    - Load `cargo metadata` and the allow list _(Allow list withdrawn by A1.2; only `cargo metadata` is loaded.)_
     - Print each violation with the file and the rule, and exit non-zero when any rule fails
     - _Requirements: 1.1, 1.2, 1.12, 1.13, 1.14_
   - [x] 4.2 Implement the manifest and graph checks
@@ -181,17 +181,17 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - `mitm-record` depends only on `bytes`, and `mitm-spool` and `mitm-capture` have no edge between them
     - Wire_Crates contain `#![forbid(unsafe_code)]`
     - _Requirements: 1.1, 1.2, 1.3, 1.6, 1.12, 1.13, 1.14, 1.16_
-  - [x] 4.3 Implement `check_allow_list` as a pure function
+  - [x] 4.3 Implement `check_allow_list` as a pure function _(Withdrawn by A1.2: removed from `xtask`.)_
     - `check_allow_list(manifests: &[CrateDeps], allow: &AllowList) -> Vec<Violation>`
     - Covers normal, build, and dev dependencies
     - _Requirements: 2.3, 2.4, 2.5_
-  - [x] 4.4 Write property test for the allow list checker
+  - [x] 4.4 Write property test for the allow list checker _(Withdrawn by A1.2: the test and Property 1 are removed.)_
     - **Property 1: Allow list checker reports exactly the unlisted dependencies**
     - **Validates: Requirements 2.4**
-  - [x] 4.5 Implement the source scan, the deny consistency check, and the gitignore check
+  - [x] 4.5 Implement the source scan, the deny consistency check, and the gitignore check _(deny consistency check withdrawn by A1.2)_
     - Domain_Core sources contain none of `std::fs`, `tokio::fs`, `tokio::net`, `SystemTime::now`, `Instant::now`, `tokio::time`, `std::thread::sleep` outside `#[cfg(test)]`
     - `Instant::now` appears only in `mitm-clock` across the Workspace
-    - `deny.toml` bans every crate on the Denied_Crate line of `glossary.md`
+    - `deny.toml` bans every crate on the Denied_Crate line of `glossary.md` _(Withdrawn by A1.2: the deny consistency check is removed.)_
     - `git check-ignore` confirms `target/` and `tmp/`
     - _Requirements: 1.5, 1.11, 1.17, 2.2_
   - [x] 4.6 Write example tests for the `xtask` checks
@@ -199,7 +199,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - _Requirements: 1.5, 1.6, 1.14, 2.2_
 
 - [x] 5. Checkpoint - workspace and policy
-  - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo deny check bans`, and `cargo xtask check`. Ensure all pass, and ask the user if questions arise.
+  - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo deny check bans`, and `cargo xtask check`. Ensure all pass, and ask the user if questions arise. _(`cargo deny check bans` withdrawn by A1.)_
 
 - [x] 6. Implement the CA_Provider in `mitm-ca`
   - [x] 6.1 Define the types and errors
@@ -322,7 +322,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
 - [x] 11. Add CI and release workflows
   - [x] 11.1 Create `.github/workflows/ci.yml`
     - Matrix: Linux x86_64, Linux aarch64, macOS x86_64, macOS aarch64
-    - Steps: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace`, `cargo deny check bans`, `cargo xtask check`
+    - Steps: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace`, `cargo deny check bans`, `cargo xtask check` _(`cargo deny check bans` withdrawn by A1.1.)_
     - A release build of `mitm-logger` followed by a link check (`ldd` on Linux, `otool -L` on macOS) that fails on any library outside the operating system's C runtime and system libraries
     - _Requirements: 1.8, 1.9, 1.10, 7.3_
   - [x] 11.2 Create `.github/workflows/release.yml`
@@ -336,7 +336,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
 - [x] 12. Write and review the steering documents
   - [x] 12.1 Write the general Development_Steering and Testing_Steering under `practices/`
     - Hexagonal Ports and Adapters in a Rust workspace
-    - Dependency policy with `cargo-deny` and allow lists
+    - Dependency policy with `cargo-deny` and allow lists _(`cargo-deny` and allow list parts withdrawn by A1.3; the document is now allow/deny steering.)_
     - Workspace crate naming and publishing
     - Testing with in-memory Port doubles and failure injection, including `proptest` conventions
     - Each document has a core principle, enforceable rules, and before-and-after examples taken from this repository's code
@@ -353,7 +353,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
 
 - [x] 13. Final verification and spec bookkeeping
   - [x] 13.1 Run the full verification
-    - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace`, `cargo deny check bans`, and `cargo xtask check` all pass
+    - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace`, `cargo deny check bans`, and `cargo xtask check` all pass _(`cargo deny check bans` withdrawn by A1.)_
     - Re-read Requirement 7 and confirm each of its criteria names a test that exists
     - _Requirements: 7.1, 7.2, 7.3_
   - [x] 13.2 Update the spec-execution steering
