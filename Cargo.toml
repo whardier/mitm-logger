@@ -72,5 +72,4 @@ time = "0.3"
 # Test and tooling.
 proptest = "1.12"
 tempfile = "3.27"
-serde_json = "1.0"
 cargo_metadata = "0.23"
