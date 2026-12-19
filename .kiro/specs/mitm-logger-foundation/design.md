@@ -96,6 +96,8 @@ flowchart TD
 
 ```text
 Cargo.toml                 workspace, shared package table, shared dependency table
+Cargo.lock                 resolved versions, kept in the repository for the binary
+rustfmt.toml               edition = "2024"
 deny.toml                  cargo-deny configuration with the Denied_Crate ban list
 policy/allowed-deps.toml   per-crate allow list of direct dependencies
 .cargo/config.toml         alias: xtask = "run --package xtask --"
@@ -109,7 +111,7 @@ crates/
 xtask/
 ```
 
-Crates other than the binary, `xtask`, and the test crates are empty libraries in this spec, apart from their `#![forbid(unsafe_code)]` line where it applies. Later specs fill them. Every internal dependency is a `path` dependency, and no crate name matches a third-party crate or a standard library crate (Requirement 1 criteria 13 and 14). The names `mitm-ports`, `mitm-testkit`, `mitm-fs`, `mitm-clock`, and `xtask` are additions to the crate list of Requirement 1 criterion 1, which does not forbid further crates.
+The Wire_Crates, `mitm-record`, `mitm-capture`, `mitm-spool`, `mitm-policy`, and `mitm-intercept` are empty libraries in this spec, apart from their `#![forbid(unsafe_code)]` line where it applies. Later specs fill them. `mitm-ports`, `mitm-testkit`, `mitm-ca`, `mitm-fs`, and `mitm-clock` carry the code described below. Every internal dependency is a `path` dependency, and no crate name matches a third-party crate or a standard library crate (Requirement 1 criteria 13 and 14). The names `mitm-ports`, `mitm-testkit`, `mitm-fs`, `mitm-clock`, and `xtask` are additions to the crate list of Requirement 1 criterion 1, which does not forbid further crates.
 
 `mitm-record` holds the Record types (Requirement 1 criterion 16). The spool spec is built first with synthetic Records and the capture spec fills them, so neither crate may own the types. `mitm-record` is a plain-data crate: it depends on `bytes` at most, it has no dependency on `mitm-capture`, `mitm-spool`, or any Adapter, and it is a Domain_Core crate for the isolation and source-scan checks. The foundation leaves it empty. The spool spec adds the types and schema keys (Requirement 5 of the spool spec).
 
@@ -196,26 +198,43 @@ The filesystem Port is the set that the CA_Provider needs. The spool spec append
 
 | Double | Behavior |
 |---|---|
-| `MemFs` | In-memory tree of files and directories with Unix modes. Implements `FileSystem`. Supports failure injection: `fail_on(Op, nth)` makes the nth call of an operation return an `io::Error`. Records the call log so tests can assert ordering. |
-| `FakeClock` | Holds a settable `SystemTime` and a separate monotonic `Duration`. `advance(d)` moves both and wakes due sleepers. `set_wall(t)` moves only the wall clock, backward or forward, so tests can show that a clock change leaves ages untouched. `sleep` completes when the monotonic reading reaches its deadline. |
-| `MemTransport` | In-memory duplex streams keyed by address. Implements `ProxyTransport`. Present so that the Domain_Core contract of Requirement 1 criterion 7 is checked for all three Ports. |
+| `MemFs` | In-memory tree of files and directories with Unix modes. Implements `FileSystem`. Hard links made by `link_no_replace` share one inode, so they share mode and contents, and the inode lives until its last name is removed. Clones share one tree, one call log, and one failure plan. Tests seed it through the `FileSystem` methods, and inspect it without logging a call through `contents`, `mode`, and `exists`. |
+| `MemFs` failure injection | `fail_on(Op, nth)` makes the `nth` call of `Op` return an `io::Error` of kind `Other` and change nothing. `nth` counts from 1, per operation, over the whole life of the `MemFs`, and counts failed calls too. Each injected failure fires once. `Op` has one variant per `FileSystem` method plus `Write` and `SyncAll` for `WritableFile`. |
+| `MemFs` call log | `calls()` returns `Call { op, path, to }` in the order made, injected and genuine failures included. `to` is set only for `LinkNoReplace`, where `path` is the source. `ops()` returns the operations alone. |
+| `FakeClock` | Holds a settable `SystemTime` and a separate monotonic `Duration`, created with `FakeClock::new(wall)` (`Default` starts at the Unix epoch). Clones share one state. `advance(d)` moves both readings and wakes due sleepers. `set_wall(t)` moves only the wall clock, backward or forward, so tests can show that a clock change leaves ages untouched. `sleep` registers its deadline when called, and completes when the monotonic reading reaches it. A zero-length sleep completes immediately. |
+| `MemTransport` | In-memory duplex streams (64 KiB per direction) keyed by `SocketAddr`. Implements `ProxyTransport` and shares one address space across clones. `connect` accepts IP literals only and returns `InvalidInput` for any other host. Binding port 0 assigns ports from 49152 upward. `bind` returns `AddrInUse` for a live address, `connect` returns `ConnectionRefused` when nothing listens, and dropping a `MemListener` frees its address. Present so that the Domain_Core contract of Requirement 1 criterion 7 is checked for all three Ports. |
 
 ### mitm-ca
 
 ```rust
+pub const CA_KEY_FILE_NAME: &str = "ca-key.pem";
+pub const CA_CERT_FILE_NAME: &str = "ca-cert.pem";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CaPaths {
     pub dir: PathBuf,
     pub key_file: PathBuf,   // <dir>/ca-key.pem
     pub cert_file: PathBuf,  // <dir>/ca-cert.pem
 }
 
-/// SHA-256 of the DER certificate. Display renders 64 lowercase hex characters.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+impl CaPaths {
+    pub fn new(dir: impl AsRef<Path>) -> Self;
+}
+
+/// SHA-256 of the DER certificate. Display renders 64 lowercase hex characters, and
+/// `FromStr` parses that rendering back (`ParseFingerprintError` on bad input).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CaFingerprint([u8; 32]);
 
-/// Debug prints "CaKey(<redacted>)". Never implements Display.
+impl CaFingerprint {
+    pub fn from_der(der: &[u8]) -> Self;
+    pub fn as_bytes(&self) -> &[u8; 32];
+}
+
+/// Debug prints "CaKey(<redacted>)". Never implements Display. Only this crate constructs it.
 pub struct CaKey { /* rcgen::KeyPair */ }
 
+#[derive(Debug)]
 pub struct LoadedCa {
     pub cert_der: Vec<u8>,
     pub key: CaKey,
@@ -224,7 +243,7 @@ pub struct LoadedCa {
 
 #[derive(Debug)]
 pub enum CaError {
-    Missing { path: PathBuf },                            // neither file exists
+    Missing { path: PathBuf },                            // neither file exists; path is the CA directory
     Incomplete { present: PathBuf, absent: PathBuf },     // exactly one file exists
     AlreadyExists { path: PathBuf },                      // init refuses
     Unreadable { path: PathBuf, source: io::Error },
@@ -242,27 +261,27 @@ pub fn export_pem(ca: &LoadedCa) -> String;
 pub fn export_der(ca: &LoadedCa) -> &[u8];
 ```
 
-`CaError` implements `Display` so that every message names the configured CA directory and the cause. The `Missing` message also names `mitm-logger ca init`. The leaf issuance function arrives with the relay spec.
+`CaError` implements `Display` and `std::error::Error` (with `source` for `Unreadable` and `Persist`). Every message names the CA directory or the file under it, and the cause. The `Missing` message also names `mitm-logger ca init`, and `InsecureKeyMode` prints the permission bits in octal (for example `0644`). The module layout of `mitm-ca` is `paths`, `fingerprint`, `key`, `error`, `generate` (pure key and certificate generation, no filesystem access), `init`, `load`, and `export`. The leaf issuance function arrives with the relay spec.
 
 #### `init_ca` sequence
 
-1. Read `metadata` of both final files. If either exists, return `AlreadyExists` naming it, and touch nothing (Requirement 3 criterion 8).
-2. Generate an ECDSA P-256 key and a self-signed certificate. The certificate is a CA with `BasicConstraints: CA:TRUE` and key usage `keyCertSign` and `cRLSign`, and has a random serial number. `not_before` is `clock.now()`, and `not_after` is the same instant ten calendar years later, with 29 February clamped to 28 February (Requirement 3 criterion 1).
+1. Read `metadata` of both final files. If either exists, return `AlreadyExists` naming it, and touch nothing (Requirement 3 criterion 8). A `metadata` error here returns `Persist`.
+2. Generate an ECDSA P-256 key and a self-signed certificate with `generate_ca`. The certificate has the common name `MITM Logger Local CA`, is a CA with `BasicConstraints: CA:TRUE` (unconstrained path length) and key usage `keyCertSign` and `cRLSign`, and has a random 16-byte serial number with the top bit cleared. `generate_ca` derives the serial from the SHA-256 of a throwaway random key, because `rcgen` offers no random serial of its own. `not_before` is `clock.now()`, and `not_after` is the same instant ten calendar years later, with 29 February clamped to 28 February (Requirement 3 criterion 1). A failure returns `Generate`.
 3. `create_dir_all(dir, 0o700)`.
 4. `create_new` the temporary key file `.ca-key.pem.tmp.<pid>` with mode `0o600` and the temporary certificate file `.ca-cert.pem.tmp.<pid>` with mode `0o644`. Write both, and `sync_all` both.
 5. `link_no_replace` the key file, then the certificate file, in that order (Requirement 3 criterion 2).
 6. `sync_dir(dir)`, then `remove_file` both temporary files.
 7. Return the fingerprint. The binary prints it to standard output.
 
-On any failure in steps 3 to 6, `init_ca` removes the temporary files it created and removes any final file it linked during this call, then returns `Generate` or `Persist` naming the directory (Requirement 3 criterion 9). `link_no_replace` succeeding is proof that this call created the final file, so the rollback never removes a file it did not create. The rollback of a linked final key goes slightly past the text of criterion 9. Without it, a failure between the two links leaves exactly one CA file, which makes the next `ca init` refuse under criterion 8 and the proxy refuse to start under criterion 4.
+On any failure in steps 3 to 6, `init_ca` removes the final files it linked during this call and the temporary files it created, in that order, ignoring errors from the removals, then returns `Persist` naming the directory (Requirement 3 criterion 9). A temporary file joins the removal list only after its `create_new` succeeded, and a final file only after its `link_no_replace` succeeded, so the rollback never removes a file it did not create. A failure of the temporary-file removals in step 6 also rolls back both final files, because the call reports failure. The rollback of a linked final key goes slightly past the text of criterion 9. Without it, a failure between the two links leaves exactly one CA file, which makes the next `ca init` refuse under criterion 8 and the proxy refuse to start under criterion 4.
 
 #### `load_ca` check order
 
 The checks run in this order, and the first failure is the one reported:
 
-1. Existence: both absent gives `Missing`, one absent gives `Incomplete`.
-2. Key file kind and mode: any bit in `0o077` gives `InsecureKeyMode` with the octal mode (Requirement 3 criterion 5).
-3. Read and parse both files (`Unreadable`, `Unparsable`).
+1. Existence: both absent gives `Missing`, one absent gives `Incomplete`. A `metadata` error gives `Unreadable`.
+2. Key file kind and mode: a key file that is not a regular file gives `Unparsable`, and any bit in `0o077` gives `InsecureKeyMode` with the mode (Requirement 3 criterion 5). A certificate file that is not a regular file gives `Unparsable` after the mode check.
+3. Read and parse both files (`Unreadable`, `Unparsable`). The key must be UTF-8 PEM that `rcgen` accepts. The certificate must be one PEM block labelled `CERTIFICATE` that holds exactly one X.509 certificate with no trailing bytes.
 4. The public key of the private key equals the certificate's subject public key (`KeyMismatch`).
 5. `not_before <= clock.now() <= not_after` (`NotValidNow`).
 
@@ -270,7 +289,7 @@ The checks run in this order, and the first failure is the one reported:
 
 ### mitm-fs and mitm-clock
 
-`mitm-fs` implements `FileSystem` on `tokio::fs` with `std::os::unix` for modes. `link_no_replace` calls `std::fs::hard_link`, and `sync_dir` opens the directory and calls `sync_all`. `mitm-clock` implements `Clock` with `SystemTime::now`, `tokio::time::sleep`, and a `std::time::Instant` captured at construction, where `monotonic()` returns the elapsed time since that `Instant`. This is the only crate that calls `Instant::now`. Neither crate contains logic beyond translating calls, so that the logic stays in Domain_Core and `mitm-ca` where the doubles reach it.
+`mitm-fs` exports `RealFileSystem` and `RealFile`, and implements `FileSystem` on `tokio::fs` with `std::os::unix` for modes. `create_new` opens with `create_new(true)` and the requested mode, then sets the mode again explicitly, because the umask can clear requested bits at creation. `create_dir_all` uses a recursive `DirBuilder` with the mode. `metadata` uses `symlink_metadata`, reports `FileKind::Other` for symlinks, sockets, FIFOs, and devices, and masks the mode to `0o7777`, so a symlinked key file is never read as a regular file. `link_no_replace` runs `std::fs::hard_link` on a blocking thread through `spawn_blocking`, and `sync_dir` opens the directory and calls `sync_all`. `RealFile::sync_all` flushes tokio's buffer before it syncs. `mitm-clock` exports `SystemClock` and implements `Clock` with `SystemTime::now`, `tokio::time::sleep`, and a `std::time::Instant` captured at construction, where `monotonic()` returns the elapsed time since that `Instant`. This is the only crate that calls `Instant::now`. Neither crate contains logic beyond translating calls, so that the logic stays in Domain_Core and `mitm-ca` where the doubles reach it.
 
 ### mitm-intercept
 
@@ -292,12 +311,12 @@ mitm-logger ca fingerprint
 
 | Module | Responsibility |
 |---|---|
-| `cli` | `clap` structs, with every flag documented through doc comments so that `--help` covers every flag and subcommand (Requirement 5 criterion 6). |
-| `config` | `ConfigFile` (serde, `deny_unknown_fields`), `Overrides` (from flags), `Settings` (validated), the merge, and the default config path. |
-| `logging` | `tracing-subscriber` setup, the `Secret<T>` wrapper, and a test sink. |
-| `commands` | `ca_init`, `ca_export`, `ca_fingerprint`, and `run`, each generic over the Ports. |
-| `shutdown` | Signal handling and the shutdown hook registry. |
-| `main` | The composition root: builds `mitm-fs` and `mitm-clock`, calls the command, and maps the result to an exit status. |
+| `cli` | `clap` structs (`Cli`, `GlobalArgs`, `Command`, `CaCommand`, `ExportArgs`, `ExportFormat`), with every flag documented through doc comments so that `--help` covers every flag and subcommand (Requirement 5 criterion 6). The four global flags are declared `global = true`, so they work before or after any subcommand. `--log-level` and `--log-format` parse straight into `LogLevel` and `LogFormat` through a `value_parser` that names the valid values. |
+| `config` | `LogLevel` and `LogFormat` enums, `ConfigFile` (serde, `deny_unknown_fields`) with its `CaSection` and `LogSection`, `Overrides` (from flags), `Settings` (validated), `SettingError`, `ConfigError`, `resolve`, `user_config_dir`, `default_config_path`, `default_ca_path`, `parse_config_file`, and `read_config_file`. It reads no process state: `main` passes the `XDG_CONFIG_HOME` and `HOME` values in. |
+| `logging` | `tracing-subscriber` setup (`build_subscriber`, `init`), the `Secret<T>` wrapper, a hand-written UTC RFC 3339 timer, and a capture writer for tests. |
+| `commands` | `ca_init`, `ca_export`, `ca_fingerprint`, and `run`, each generic over the Ports, plus `CommandError` and the `EXIT_SUCCESS`, `EXIT_FAILURE`, and `EXIT_USAGE` constants. |
+| `shutdown` | `Shutdown` (the hook registry and cancellation token), the `SignalSource` trait, `OsSignals`, and the `EXIT_OK` and `EXIT_INTERRUPTED` constants. |
+| `main` | The composition root, on a current-thread tokio runtime: loads the settings, builds `RealFileSystem`, `SystemClock`, and `OsSignals`, calls the command, and maps the result to an exit status. |
 
 #### Configuration
 
@@ -315,13 +334,15 @@ fn resolve<T: Clone>(flag: Option<T>, file: Option<T>, default: T) -> T {
 | Log level | `log.level` | `--log-level` | `info` | `error`, `warn`, `info`, `debug`, `trace` |
 | Log format | `log.format` | `--log-format` | `text` | `text`, `json` |
 
-The Config_File path is `--config`, or `<user config dir>/mitm-logger/config.toml`. A missing file at the default path means "no file". A missing file named by `--config` is an error. Unknown keys are rejected with the key named. After the merge, `Settings::validate` checks every value and returns `SettingError { setting, value, reason }`, which prints as `invalid setting <setting> = "<value>": <reason>`. Flag values that `clap` rejects use its own message, which names the flag and the value. The same exit path is used for both, and no listener or CA load runs before validation completes (Requirement 5 criterion 3).
+The Config_File path is `--config`, or `<user config dir>/mitm-logger/config.toml`. A missing file at the default path means "no file". A missing file named by `--config` is an error (`read_config_file(path, explicit)`). Unknown keys and wrongly typed values are rejected by `toml` and `deny_unknown_fields`, reported as `ConfigError::Parse` with the file path and the `toml` message, which names the key. In `ConfigFile`, `log.level` and `log.format` stay strings, so that an invalid value reaches validation and is reported as a `SettingError` that names the setting and the value instead of a serde message.
+
+`Settings::from_sources(overrides, file, default_ca_path)` parses each Config_File value, merges with `resolve`, and calls `Settings::validate`. It parses every Config_File value even when a flag overrides it, so an invalid file value is never ignored. `validate` requires the CA path to be non-empty and absolute, and returns `SettingError { setting, value, reason }`, which prints as `invalid setting <setting> = "<value>": <reason>`. When neither `XDG_CONFIG_HOME` nor `HOME` yields a user config directory, the default CA path is empty, so validation reports `ca.path` unless a flag or the Config_File supplies one. Flag values that `clap` rejects use its own message, which names the flag and the value. Both paths exit with status 2, and no listener or CA load runs before validation completes (Requirement 5 criterion 3).
 
 #### Logging
 
 `tracing` events go to standard error through `tracing-subscriber`, as text or JSON, always with a UTC RFC 3339 timestamp, a level, and named fields (Requirement 5 criterion 5). The startup entry is `info!(ca_fingerprint = %fp, ca_path = %dir.display(), "ca loaded")`, where `fp` renders through the one `CaFingerprint` `Display` implementation that `ca fingerprint` also uses, which gives the identical rendering of Requirement 4 criterion 1. The relay spec reuses the same `Display` for the root path response.
 
-`Secret<T>` wraps any value that must not be logged. Its `Debug` and `Display` write `[REDACTED]`. `CaKey` prints `CaKey(<redacted>)`. No code path logs a payload. The Redacted_Header_Names logic belongs to `mitm-policy` in a later spec, and it wraps header values in `Secret` before they reach a log field.
+`Secret<T>` wraps any value that must not be logged. Its `Debug` and `Display` write `[REDACTED]`, and `expose` returns the inner value for the code that must use it. The timestamp is written by a small `FormatTime` implementation (microsecond precision, `Z` suffix), so no date-time crate is needed in the binary. `logging::init` installs the global subscriber on standard error, and `build_subscriber` takes any writer so tests capture the output. `CaKey` prints `CaKey(<redacted>)`. No code path logs a payload. The Redacted_Header_Names logic belongs to `mitm-policy` in a later spec, and it wraps header values in `Secret` before they reach a log field.
 
 #### Commands and exit status
 
@@ -332,32 +353,42 @@ The Config_File path is `--config`, or `<user config dir>/mitm-logger/config.tom
 | 2 | Invalid setting or usage error |
 | 130 | Second signal during shutdown, shutdown abandoned |
 
-- `ca init` calls `init_ca` and prints the fingerprint and a newline to standard output.
-- `ca fingerprint` calls `load_ca` and prints the fingerprint and a newline. On error it prints nothing to standard output, and `load_ca` never writes (Requirement 4 criterion 5).
-- `ca export` calls `load_ca`, and writes `export_pem` or, with `--format der`, `export_der`, to the output file or to standard output. A key never reaches the exporter, because `export_*` take only the certificate bytes of `LoadedCa`. Error cases write nothing to the output target. The binary creates the output file only after `load_ca` has succeeded.
-- `run` validates settings, initializes logging, calls `load_ca`, logs the startup entry, and then waits for a shutdown signal. This spec starts no listener. The relay spec adds the listeners after the CA load.
+The exit statuses are the constants `EXIT_SUCCESS` (0), `EXIT_FAILURE` (1), and `EXIT_USAGE` (2) in `commands`, and `EXIT_OK` (0) and `EXIT_INTERRUPTED` (130) in `shutdown`. `CommandError` has the variants `Setting(SettingError)`, `Config(ConfigError)`, `Ca(CaError)`, `Output { target, source }`, and `Logging(String)`. `CommandError::exit_status` maps `Setting` and `Config` to 2 and every other variant to 1. `main` prints `mitm-logger: <error>` to standard error and exits with that status. Each command takes its Ports as generic arguments and writes its normal output to a caller-supplied `impl Write`:
+
+- `ca_init(fs, clock, paths, out)` calls `init_ca` and prints the fingerprint and a newline to `out`.
+- `ca_fingerprint(fs, clock, paths, out)` calls `load_ca` and prints the fingerprint and a newline. On error it prints nothing, and `load_ca` never writes (Requirement 4 criterion 5).
+- `ca_export(fs, clock, paths, format, output_file, out)` calls `load_ca`, and writes `export_pem` or, with `--format der`, `export_der`, to the output file or to `out`. A key never reaches the exporter, because `export_*` take only the certificate bytes of `LoadedCa`. Error cases write nothing to the output target. The command creates the output file only after `load_ca` has succeeded, through the `FileSystem` Port: it removes an existing file, then calls `create_new` with mode `0o644`, `write_all`, and `sync_all`. The replacement is therefore not atomic, which the Assumptions accept for a public certificate.
+- `run(fs, clock, settings, install_logging, signals)` validates settings, calls `install_logging` once, calls `load_ca`, logs the startup entry, and then waits for a shutdown signal. This spec starts no listener. The relay spec adds the listeners after the CA load. A logging installation failure is `CommandError::Logging`.
 
 #### Signals and shutdown
 
-`tokio::signal` waits for SIGINT and SIGTERM. The first signal cancels a `CancellationToken` from `tokio-util`. `shutdown` keeps an ordered list of async hooks. The foundation registers none. The relay spec registers "stop accepting", the http-capture spec registers "end Sessions with end reason shutdown", and the spool spec registers "finalize all Batches". After the hooks finish, `run` returns exit status 0 (Requirement 5 criterion 4). A second SIGINT or SIGTERM while the hooks run drops the hooks and exits immediately with status 130, logging one `warn` entry first (Requirement 5 criterion 7). By the glossary an exit that skips the shutdown handling is not a Graceful_Shutdown, which is the intended outcome: a stuck disk or a Session that never ends cannot make SIGKILL the only way out. The signal source is a trait inside `shutdown` (`SignalSource::next() -> Signal`), so tests drive it with a channel and a hook that never completes.
+`tokio::signal` waits for SIGINT and SIGTERM. The first signal cancels a `CancellationToken` from `tokio-util`. `shutdown` keeps an ordered list of async hooks. The foundation registers none. The relay spec registers "stop accepting", the http-capture spec registers "end Sessions with end reason shutdown", and the spool spec registers "finalize all Batches". After the hooks finish, `run` returns exit status 0 (Requirement 5 criterion 4). A second SIGINT or SIGTERM while the hooks run drops the hooks and exits immediately with status 130, logging one `warn` entry first (Requirement 5 criterion 7). By the glossary an exit that skips the shutdown handling is not a Graceful_Shutdown, which is the intended outcome: a stuck disk or a Session that never ends cannot make SIGKILL the only way out. The signal source is a trait inside `shutdown` (`SignalSource::next() -> Signal`), so tests drive it with a channel and a hook that never completes. `OsSignals` is the production source and installs the SIGINT and SIGTERM handlers inside the runtime.
+
+`Shutdown` has `new`, `token`, and `register(name, hook)`, where a hook is a `FnOnce` that returns a boxed future, and hooks run one at a time in registration order. `Shutdown::run(self, source)` waits for the first signal, logs `shutdown started`, and calls `Shutdown::run_hooks(self, source)`. `run_hooks` cancels the token and races the hooks against `source.next()`, so the second signal wins over a hook that never completes. It returns `EXIT_OK` when the hooks finish first, and logs one `warn` entry and returns `EXIT_INTERRUPTED` otherwise. It is a separate method so that the hook phase can be entered without waiting for a first signal, but nothing calls it directly yet: the binary and the tests go through `run`, and the tests queue the first signal on a channel before calling it. `token` and `register` carry a `dead_code` expectation outside tests until the relay spec calls them.
 
 ### xtask
 
-`cargo xtask check` runs these checks against `cargo metadata` output and the source tree, and prints each violation with the file and the rule. It exits non-zero when any rule fails.
+`cargo xtask check` loads `cargo metadata` and `policy/allowed-deps.toml` into a `Context { root, metadata, allow }`, runs every check, and prints each `Violation { file, rule, message }` to standard error as the file, the rule name, and the message. It prints `xtask check: ok` and exits 0 when there is none, and exits 1 when any rule fails. A usage error, a `cargo metadata` failure, or an unreadable allow list exits 2. The alias `cargo xtask` comes from `.cargo/config.toml`.
 
-| Check | Requirement |
-|---|---|
-| Every expected crate exists, every crate inherits edition, rust-version, and dependency versions from the root, and inherits `publish = false` | 1.1, 1.2, 1.12 |
-| Every internal dependency is a path dependency | 1.13 |
-| No crate name equals a crate in the third-party graph or `core`, `alloc`, `std`, `test`, `proc_macro` | 1.14 |
-| Wire_Crates contain `#![forbid(unsafe_code)]` in `lib.rs`, and their direct dependencies are within the allow list | 1.3 |
-| No Domain_Core crate has a direct or transitive dependency on an Adapter crate or the binary crate | 1.6 |
-| Source scan of Domain_Core crates finds none of `std::fs`, `tokio::fs`, `std::net`, `tokio::net`, `SystemTime::now`, `Instant::now`, `tokio::time`, or `std::thread::sleep` outside `#[cfg(test)]` | 1.5 |
-| Direct dependencies of each crate are a subset of its entry in `policy/allowed-deps.toml` | 2.3, 2.4, 2.5 |
-| `deny.toml` bans every crate named on the Denied_Crate line of `glossary.md` | 2.2 |
-| `target/` and `tmp/` are ignored by `git check-ignore` | 1.11 |
+| Module | Rule names | Check | Requirement |
+|---|---|---|---|
+| `manifest` | `expected-crate` | Every crate of `EXPECTED_CRATES` is a Workspace member | 1.1 |
+| `manifest` | `workspace-package` | The root `[workspace.package]` declares `edition`, `rust-version`, and `publish`, and `publish` is `false` | 1.2, 1.12 |
+| `manifest` | `inherit-package`, `inherit-dependency` | Every member inherits `edition`, `rust-version`, and `publish`, and every entry of its dependency tables, with `workspace = true` | 1.2, 1.12 |
+| `manifest` | `path-dependency` | Every dependency on a Workspace crate has a `path` | 1.13 |
+| `manifest` | `crate-name` | No member name equals a crate in the third-party graph or `core`, `alloc`, `std`, `test`, `proc_macro` | 1.14 |
+| `manifest` | `forbid-unsafe` | The `lib.rs` of each Wire_Crate contains `#![forbid(unsafe_code)]` outside a comment | 1.3 |
+| `graph` | `domain-layering` | No Domain_Core crate reaches an Adapter crate or the binary crate, directly or transitively, through normal, build, or development edges | 1.6 |
+| `graph` | `record-dependencies`, `spool-capture-edge` | `mitm-record` depends on `bytes` only, and neither of `mitm-spool` and `mitm-capture` reaches the other | 1.16 |
+| `scan` | `domain-source-scan` | The `src/` of each Domain_Core crate uses none of `std::fs`, `tokio::fs`, `tokio::net`, `SystemTime::now`, `Instant::now`, `tokio::time`, or `std::thread::sleep` outside `#[cfg(test)]` | 1.5 |
+| `scan` | `instant-now-only-in-clock` | The `src/` of every other Workspace crate except `mitm-clock`, including `xtask`, does not use `Instant::now` | 1.17 |
+| `allow_check` | `allow-list` | The direct dependencies of each crate are a subset of its entry in `policy/allowed-deps.toml`, with normal and build dependencies checked against `dependencies` and development dependencies against `dev-dependencies` | 2.3, 2.4, 2.5 |
+| `policy` | `deny-consistency` | `deny.toml` bans exactly the crates named in backticks on the Denied_Crate line of `glossary.md` | 2.2 |
+| `policy` | `gitignore` | `target/` and `tmp/` are ignored, by `git check-ignore -q` | 1.11 |
 
-The allow list check is a pure function, `check_allow_list(manifests: &[CrateDeps], allow: &AllowList) -> Vec<Violation>`, so it can be tested on generated inputs without running `cargo`. `mitm-spool` has no YAML crate in its allow list, which enforces Requirement 2 criterion 5. No YAML crate is allowed in any Workspace crate's non-test dependencies, because no foundation crate needs one.
+`DOMAIN_CRATES`, `ADAPTER_CRATES`, and `BINARY_CRATE` in `graph.rs`, `WIRE_CRATES` and `EXPECTED_CRATES` in `manifest.rs`, and `DOMAIN_FORBIDDEN` in `scan.rs` hold the crate and pattern lists. The source scan masks comments, string literals, and character literals before it matches, and blanks every item that follows `#[cfg(test)]`, so a pattern in a comment or test module is not reported. `mitm-record` and `mitm-ports` count as Domain_Core crates for the layering and scan checks.
+
+The allow list check is a pure function, `check_allow_list(manifests: &[CrateDeps], allow: &AllowList) -> Vec<Violation>`, so it can be tested on generated inputs without running `cargo`. `CrateDeps { name, manifest, dependencies, dev_dependencies }` holds the direct dependencies of one member as sets of package names, and `crate_deps` builds it from `cargo metadata`. An `AllowEntry` has the keys `dependencies` and `dev-dependencies`, both optional, and unknown keys are rejected. A crate without an entry, or without the matching key, may depend on nothing of that kind. The graph, scan, manifest, and policy checks are likewise pure functions over parsed input with a thin function that reads the workspace, so each has unit tests on small inputs and a test against the real workspace. `mitm-spool` has no YAML crate in its allow list, which enforces Requirement 2 criterion 5. No YAML crate is allowed in any Workspace crate's non-test dependencies, because no foundation crate needs one.
 
 ### Dependency policy files
 
@@ -404,14 +435,18 @@ dependencies = [
     "mitm-ca", "mitm-fs", "mitm-clock", "mitm-ports",
     "tokio", "tokio-util", "clap", "serde", "toml", "tracing", "tracing-subscriber",
 ]
+dev-dependencies = ["proptest", "sha2", "tempfile"]
+
+[xtask]
+dependencies = ["cargo_metadata", "serde", "serde_json", "toml"]
 dev-dependencies = ["proptest", "tempfile"]
 ```
 
-Entries for the other crates follow the same shape. A dependency that is absent from the list fails `xtask check` and therefore CI (Requirement 2 criterion 4).
+Entries for the other crates follow the same shape. The Wire_Crates list `bytes` and, in development, `proptest`. `mitm-ports`, `mitm-fs`, `mitm-clock`, and `mitm-testkit` list `tokio`, and every other crate that uses a Port lists `mitm-ports`. `serde_json` in the `xtask` entry is allowed but not yet used. A dependency that is absent from the list fails `xtask check` and therefore CI (Requirement 2 criterion 4).
 
 ### CI and release
 
-`ci.yml` runs on every push and pull request, on a matrix of Linux x86_64, Linux aarch64, macOS x86_64, and macOS aarch64 runners:
+`ci.yml` runs on every push and pull request, with read-only repository permissions, on a matrix of four runners with `fail-fast` off: `ubuntu-24.04` (Linux x86_64), `ubuntu-24.04-arm` (Linux aarch64), `macos-15-intel` (macOS x86_64), and `macos-15` (macOS aarch64). Each job installs the stable Rust toolchain with `rustfmt` and `clippy`, restores a `Swatinem/rust-cache` cache, and installs `cargo-deny` with `taiki-e/install-action`. It then runs:
 
 1. `cargo fmt --check`
 2. `cargo clippy --workspace --all-targets -- -D warnings`
@@ -419,9 +454,9 @@ Entries for the other crates follow the same shape. A dependency that is absent 
 4. `cargo test --workspace`
 5. `cargo deny check bans`
 6. `cargo xtask check`
-7. A release build of `mitm-logger`, followed by a link check that lists the binary's shared libraries (`ldd` on Linux, `otool -L` on macOS) and fails on any library outside the operating system's C runtime and system libraries (Requirement 1 criterion 9).
+7. A release build of `mitm-logger`, followed by a link check that lists the binary's shared libraries (`ldd` on Linux, `otool -L` on macOS) and fails on any library outside the operating system's C runtime and system libraries (Requirement 1 criterion 9). On Linux the allowed names are the vDSO, the dynamic loader, `libc`, `libm`, `libdl`, `libpthread`, `librt`, `libutil`, and `libgcc_s`. On macOS the allowed paths are under `/usr/lib/` and `/System/Library/`. A statically linked binary passes. The check is an inline `awk` script in each workflow.
 
-`release.yml` runs on a version tag. It builds the release binary on each of the four targets and attaches the four executables to the GitHub release (Requirement 1 criteria 8 and 15). No workflow runs `cargo publish`, and `publish = false` prevents it (Requirement 1 criterion 12).
+`release.yml` runs on a tag of the form `vMAJOR.MINOR.PATCH`, with an optional pre-release suffix. Each of four matrix jobs (the same runners as `ci.yml`, with `fail-fast` on) checks that the tag equals the version of `mitm-logger` from `cargo pkgid`, builds with `cargo build --release --locked --package mitm-logger`, runs the same link check, runs `mitm-logger --help` as a smoke test, copies the executable to `mitm-logger-<tag>-<target>` where `<target>` is `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, or `macos-aarch64`, and uploads it as an artifact. A final `release` job with `contents: write` downloads the four artifacts and attaches them to a GitHub release with `softprops/action-gh-release`, which generates the release notes and marks a tag with a suffix as a pre-release (Requirement 1 criteria 8 and 15). The tag check enforces that a version is bumped before release. No workflow runs `cargo publish`, and `publish = false` prevents it (Requirement 1 criterion 12).
 
 ## Data Models
 
@@ -464,11 +499,13 @@ pub struct Settings {
 | Condition | Detection | Result |
 |---|---|---|
 | Invalid flag value or usage | `clap` | Message naming the flag and value, exit 2 |
-| Invalid Config_File key or value, or unreadable explicit `--config` | `config` | `invalid setting <setting> = "<value>": <reason>`, exit 2, no CA load, no listener |
+| Invalid Config_File value | `Settings::from_sources` | `invalid setting <setting> = "<value>": <reason>`, exit 2, no CA load, no listener |
+| Unknown Config_File key, wrongly typed value, or invalid TOML | `parse_config_file` | `invalid config file <path>: <toml message>`, which names the key. Exit 2, no CA load, no listener |
+| Unreadable explicit `--config`, or an unreadable file at the default path other than a missing one | `read_config_file` | `cannot read config file <path>: <cause>`, exit 2, no CA load, no listener |
 | CA files missing, partial, unreadable, unparsable, mismatched, or not valid now | `load_ca` | Error names the CA path and the cause, plus `mitm-logger ca init` when both are missing. No file is modified. Exit 1 |
 | Key file readable by group or other | `load_ca` | Error names the file and its octal mode. The file and its mode are unchanged. Exit 1 |
 | `ca init` with an existing CA file | `init_ca` step 1 | Error names the existing file. Nothing is modified. Exit 1 |
-| Failure while generating or persisting | `init_ca` steps 2 to 6 | Rollback of temporary files and of final files this call created, then an error naming the CA path and the cause. Exit 1 |
+| Failure while generating or persisting | `init_ca` steps 2 to 6 | Rollback of final files and temporary files this call created, then an error naming the CA path and the cause. Exit 1 |
 | `ca export` or `ca fingerprint` with no usable CA | `load_ca` | Same error as the startup failure, no output on standard output, no output file created, no CA generated. Exit 1 |
 | Signal during `run` | `shutdown` | Hooks run, exit 0 |
 | Second signal during shutdown | `shutdown` | Hooks dropped, exit 130 |
@@ -480,7 +517,7 @@ Error messages never include the CA key bytes. A `CaError` carries paths, modes,
 
 ### Approach
 
-- **Property-based tests** use `proptest` with at least 100 cases each (`ProptestConfig::with_cases(256)` by default). Each property carries a comment `Feature: mitm-logger-foundation, Property N: <title>`. They run against `MemFs` and `FakeClock`, so they open no socket, create no file, and read no clock (Requirement 1 criterion 7).
+- **Property-based tests** use `proptest`. Properties 5, 7, 9, and 10 use the default of 256 cases, and Property 1 sets 256 explicitly. The tests that generate a key or sign a certificate in every case set a lower count to keep the suite fast: 128 cases for Property 6, 64 for Properties 4 and 11, and 32 for Properties 2, 3, and 8. Each property test names its property, in a `Feature: mitm-logger-foundation, Property N: <title>` comment (Property 1) or in the module documentation (`Property N: <title>`, the others). They run against `MemFs` and `FakeClock`, so they open no socket, create no file, and read no clock (Requirement 1 criterion 7).
 - **Example tests** cover structure, `--help` output, and single scenarios.
 - **Integration tests** run the compiled binary with `std::process::Command` against a `tempfile` directory, and check files, permissions, standard output, standard error, and exit status (Requirement 7 criterion 1).
 - **Signal test** starts `mitm-logger run`, sends SIGTERM and SIGINT in separate runs, and checks exit status 0.
@@ -518,8 +555,28 @@ Error messages never include the CA key bytes. A `CaError` carries paths, modes,
 | 5.5 | Property 11 |
 | 5.6 | Example test per subcommand |
 | 6.1 to 6.9 | Task review and the steering documents listed below |
-| 7.1 to 7.3 | The tests above and CI |
+| 7.1 to 7.3 | The tests named in "Test locations" below, and CI |
 | 8.1 to 8.5 | Example test that `--help` and the Config_File accept no setting for the excluded features |
+
+### Test locations
+
+| Test | File |
+|---|---|
+| Property 1 | `xtask/src/allow_check_props.rs` |
+| Properties 2 to 6 | `crates/mitm-ca/tests/prop_generated_ca.rs`, `prop_loading.rs`, `prop_unusable.rs`, `prop_key_permissions.rs`, `prop_init_failures.rs` |
+| Properties 7 and 8 | `crates/mitm-ca/tests/fingerprint_props.rs`, `prop_pem_export.rs` |
+| Properties 9 and 10 | `crates/mitm-logger/src/config_props_precedence.rs`, `config_props_invalid.rs` |
+| Property 11 | `crates/mitm-logger/src/logging_props.rs` |
+| Port doubles, `set_wall` (1.7, 1.17) | `crates/mitm-testkit/tests/doubles.rs` |
+| `init_ca` modes and call order, `export_der`, no creation on a missing CA (3.2, 4.3) | `crates/mitm-ca/tests/examples.rs` |
+| Shutdown with a channel signal source and a never-completing hook (5.7) | `crates/mitm-logger/src/shutdown_tests.rs` |
+| Requirement 7 criterion 1: the three CA commands against a temporary CA path | `crates/mitm-logger/tests/ca_commands.rs` |
+| Requirement 7 criterion 2: flag over Config_File, and invalid settings | `crates/mitm-logger/tests/configuration.rs` |
+| Signals and the startup failure (3.4, 5.4) | `crates/mitm-logger/tests/run_signals.rs` |
+| `--help` and the non-goals (5.6, 8.1 to 8.5) | `crates/mitm-logger/tests/help_nongoals.rs` |
+| Requirement 7 criterion 3 | `.github/workflows/ci.yml` |
+
+`ca_commands.rs` runs the binary against every failure of Requirement 3 criterion 4: neither CA file exists, exactly one exists, a file is unparsable (garbage certificate and garbage key), the key does not match the certificate, the certificate is expired or not yet valid, and the key file grants group or other access. For the unparsable, mismatch, and validity cases it checks `ca fingerprint`, `ca export` (to standard output and to a file), and `run`: status 1, empty standard output, a message naming the file and the cause, and an unchanged CA directory. It also runs against Requirement 3 criteria 8 and 9. Property 4 checks the same causes against `MemFs` and `FakeClock`.
 
 ### Steering to write or update
 
@@ -536,7 +593,7 @@ Requirement 6 criteria 1 and 2 require steering that records these conventions. 
 
 ## Correctness Properties
 
-*A property is a characteristic that holds for all valid inputs. Each property below is checked by a `proptest` test with at least 100 iterations.*
+*A property is a characteristic that holds for all valid inputs. Each property below is checked by a `proptest` test. The case count of each is in the Testing Strategy.*
 
 ### Property 1: Allow list checker reports exactly the unlisted dependencies
 

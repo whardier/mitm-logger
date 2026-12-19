@@ -111,8 +111,8 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
 
 ## Tasks
 
-- [ ] 1. Create the workspace skeleton and policy files
-  - [ ] 1.1 Create the root `Cargo.toml` and tool configuration
+- [x] 1. Create the workspace skeleton and policy files
+  - [x] 1.1 Create the root `Cargo.toml` and tool configuration
     - Workspace members: the binary, every crate in the design's layout, and `xtask`
     - `[workspace.package]` with edition 2024, `rust-version = "1.85"`, and `publish = false`
     - `[workspace.dependencies]` with the shared version table
@@ -120,60 +120,60 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - `rustfmt.toml` with `edition = "2024"`
     - Confirm `target/` and `tmp/` are ignored by `.gitignore`
     - _Requirements: 1.2, 1.11, 1.12, 1.13_
-  - [ ] 1.2 Create the empty library crates
+  - [x] 1.2 Create the empty library crates
     - `mitm-ports`, `mitm-record`, `mitm-testkit`, `mitm-http1`, `mitm-http2`, `mitm-ws`, `mitm-sse`, `mitm-capture`, `mitm-spool`, `mitm-policy`, `mitm-ca`, `mitm-fs`, `mitm-clock`, `mitm-intercept` under `crates/`
     - Every manifest inherits edition, `rust-version`, `publish`, and dependency versions from the root, and uses `path` dependencies for first-party crates
     - The four Wire_Crates and `mitm-record` start with `#![forbid(unsafe_code)]` in `lib.rs`
     - _Requirements: 1.1, 1.2, 1.3, 1.12, 1.13, 1.16_
-  - [ ] 1.3 Create `deny.toml` and `policy/allowed-deps.toml`
+  - [x] 1.3 Create `deny.toml` and `policy/allowed-deps.toml`
     - `deny.toml` bans every Denied_Crate of the glossary, never sets `exclude-dev`, and sets `all-features = true`
     - `policy/allowed-deps.toml` has an entry for every crate, as the design lists them
     - Run `cargo deny check bans` and confirm it passes
     - _Requirements: 2.1, 2.2, 2.3, 2.5, 2.7_
 
-- [ ] 2. Define the Ports and the in-memory doubles
-  - [ ] 2.1 Implement the Port traits in `mitm-ports`
+- [x] 2. Define the Ports and the in-memory doubles
+  - [x] 2.1 Implement the Port traits in `mitm-ports`
     - `Clock` with `now`, `monotonic`, and `sleep`
     - `FileKind`, `FileMeta`, `WritableFile`, and `FileSystem`
     - `TransportListener` and `ProxyTransport`
     - Enable only the `io-util`, `sync`, `rt`, and `macros` tokio features
     - _Requirements: 1.5, 1.17_
-  - [ ] 2.2 Implement `MemFs` in `mitm-testkit`
+  - [x] 2.2 Implement `MemFs` in `mitm-testkit`
     - In-memory files and directories with Unix modes
     - `create_new` fails with `AlreadyExists` on an existing path, and `link_no_replace` does the same
     - `fail_on(op, nth)` failure injection and a call log that records operation order
     - _Requirements: 1.7, 3.2, 3.9_
-  - [ ] 2.3 Implement `FakeClock` and `MemTransport` in `mitm-testkit`
+  - [x] 2.3 Implement `FakeClock` and `MemTransport` in `mitm-testkit`
     - `FakeClock` has `advance`, which moves the wall and monotonic readings and wakes due sleepers, and `set_wall`, which moves only the wall reading
     - `MemTransport` provides in-memory duplex streams keyed by address
     - _Requirements: 1.7, 1.17_
-  - [ ] 2.4 Write example tests for the doubles
+  - [x] 2.4 Write example tests for the doubles
     - `set_wall` backward leaves `monotonic` non-decreasing
     - `sleep` completes only after `advance` reaches its deadline
     - `MemFs` failure injection fires on exactly the nth call, and `link_no_replace` refuses to replace
     - `MemTransport` connects and echoes bytes
     - _Requirements: 1.7, 1.17_
 
-- [ ] 3. Implement the filesystem and clock Adapters
-  - [ ] 3.1 Implement `mitm-fs`
+- [x] 3. Implement the filesystem and clock Adapters
+  - [x] 3.1 Implement `mitm-fs`
     - `FileSystem` over `tokio::fs` and `std::os::unix` modes
     - `link_no_replace` uses `std::fs::hard_link`, and `sync_dir` opens the directory and calls `sync_all`
     - _Requirements: 1.5, 3.2_
-  - [ ] 3.2 Implement `mitm-clock`
+  - [x] 3.2 Implement `mitm-clock`
     - `Clock` with `SystemTime::now`, `tokio::time::sleep`, and an `Instant` captured at construction for `monotonic`
     - This is the only crate that calls `Instant::now`
     - _Requirements: 1.5, 1.17_
-  - [ ] 3.3 Write example tests for the Adapters
+  - [x] 3.3 Write example tests for the Adapters
     - `mitm-fs` against a `tempfile` directory: modes, exclusive create, `link_no_replace` conflict, `sync_dir`
     - `mitm-clock`: `monotonic` never decreases across calls, and `sleep` waits at least the requested time
     - _Requirements: 1.5, 3.2, 1.17_
 
-- [ ] 4. Implement `xtask` checks
-  - [ ] 4.1 Create `xtask` with the `cargo xtask check` entry point
+- [x] 4. Implement `xtask` checks
+  - [x] 4.1 Create `xtask` with the `cargo xtask check` entry point
     - Load `cargo metadata` and the allow list
     - Print each violation with the file and the rule, and exit non-zero when any rule fails
     - _Requirements: 1.1, 1.2, 1.12, 1.13, 1.14_
-  - [ ] 4.2 Implement the manifest and graph checks
+  - [x] 4.2 Implement the manifest and graph checks
     - Expected crates exist, inherit edition, `rust-version`, `publish`, and dependency versions
     - Every internal dependency is a `path` dependency
     - No crate name equals a third-party crate or `core`, `alloc`, `std`, `test`, `proc_macro`
@@ -181,160 +181,160 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - `mitm-record` depends only on `bytes`, and `mitm-spool` and `mitm-capture` have no edge between them
     - Wire_Crates contain `#![forbid(unsafe_code)]`
     - _Requirements: 1.1, 1.2, 1.3, 1.6, 1.12, 1.13, 1.14, 1.16_
-  - [ ] 4.3 Implement `check_allow_list` as a pure function
+  - [x] 4.3 Implement `check_allow_list` as a pure function
     - `check_allow_list(manifests: &[CrateDeps], allow: &AllowList) -> Vec<Violation>`
     - Covers normal, build, and dev dependencies
     - _Requirements: 2.3, 2.4, 2.5_
-  - [ ] 4.4 Write property test for the allow list checker
+  - [x] 4.4 Write property test for the allow list checker
     - **Property 1: Allow list checker reports exactly the unlisted dependencies**
     - **Validates: Requirements 2.4**
-  - [ ] 4.5 Implement the source scan, the deny consistency check, and the gitignore check
-    - Domain_Core sources contain none of `std::fs`, `tokio::fs`, `std::net`, `tokio::net`, `SystemTime::now`, `Instant::now`, `tokio::time`, `std::thread::sleep` outside `#[cfg(test)]`
+  - [x] 4.5 Implement the source scan, the deny consistency check, and the gitignore check
+    - Domain_Core sources contain none of `std::fs`, `tokio::fs`, `tokio::net`, `SystemTime::now`, `Instant::now`, `tokio::time`, `std::thread::sleep` outside `#[cfg(test)]`
     - `Instant::now` appears only in `mitm-clock` across the Workspace
     - `deny.toml` bans every crate on the Denied_Crate line of `glossary.md`
     - `git check-ignore` confirms `target/` and `tmp/`
     - _Requirements: 1.5, 1.11, 1.17, 2.2_
-  - [ ] 4.6 Write example tests for the `xtask` checks
+  - [x] 4.6 Write example tests for the `xtask` checks
     - Each check passes on the real Workspace and fails on a small fixture that violates its rule
     - _Requirements: 1.5, 1.6, 1.14, 2.2_
 
-- [ ] 5. Checkpoint - workspace and policy
+- [x] 5. Checkpoint - workspace and policy
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo deny check bans`, and `cargo xtask check`. Ensure all pass, and ask the user if questions arise.
 
-- [ ] 6. Implement the CA_Provider in `mitm-ca`
-  - [ ] 6.1 Define the types and errors
+- [x] 6. Implement the CA_Provider in `mitm-ca`
+  - [x] 6.1 Define the types and errors
     - `CaPaths`, `CaFingerprint` (SHA-256, `Display` as 64 lowercase hex, parse from hex), `CaKey` (`Debug` prints `CaKey(<redacted>)`, no `Display`), `LoadedCa`, and `CaError` with `Display` and `std::error::Error`
     - Every `CaError` message names the CA path and the cause
     - _Requirements: 3.4, 3.5, 4.1_
-  - [ ] 6.2 Write property test for fingerprint rendering
+  - [x] 6.2 Write property test for fingerprint rendering
     - **Property 7: Fingerprint rendering is canonical**
     - **Validates: Requirements 4.1**
-  - [ ] 6.3 Implement key and certificate generation
+  - [x] 6.3 Implement key and certificate generation
     - ECDSA P-256 key, self-signed CA certificate with `CA:TRUE`, `keyCertSign` and `cRLSign`, random serial
     - `not_before` is the clock reading, `not_after` is ten calendar years later with 29 February clamped to 28 February
     - _Requirements: 3.1_
-  - [ ] 6.4 Implement `init_ca`
+  - [x] 6.4 Implement `init_ca`
     - Refuse when either final file exists, without touching anything
     - Create the directory with mode 0700, create temporary files with `create_new` (key 0600, certificate 0644), write and `sync_all` both
     - `link_no_replace` the key first and the certificate second, `sync_dir`, then remove the temporary files
     - On any failure, remove the temporary files and any final file this call linked, and return an error naming the CA path
     - _Requirements: 3.1, 3.2, 3.8, 3.9_
-  - [ ] 6.5 Implement `load_ca`
+  - [x] 6.5 Implement `load_ca`
     - Check order: existence, key kind and mode, read and parse, key and certificate match, validity at the clock reading
     - Call no mutating Port method
     - The `Missing` error names `mitm-logger ca init`
     - _Requirements: 3.3, 3.4, 3.5, 3.7_
-  - [ ] 6.6 Implement `export_pem` and `export_der`
+  - [x] 6.6 Implement `export_pem` and `export_der`
     - PEM is rendered from the certificate DER, and neither function can reach key bytes
     - _Requirements: 4.2, 4.3_
-  - [ ] 6.7 Write property test for generated CAs
+  - [x] 6.7 Write property test for generated CAs
     - **Property 2: A generated CA is a valid, persisted, self-consistent CA**
     - **Validates: Requirements 3.1**
-  - [ ] 6.8 Write property test for loading
+  - [x] 6.8 Write property test for loading
     - **Property 3: Loading a CA preserves files and fingerprint**
     - **Validates: Requirements 3.3**
-  - [ ] 6.9 Write property test for unusable CA states
+  - [x] 6.9 Write property test for unusable CA states
     - **Property 4: Unusable CA states are rejected without modification**
     - **Validates: Requirements 3.4**
-  - [ ] 6.10 Write property test for key permissions
+  - [x] 6.10 Write property test for key permissions
     - **Property 5: Group and other permission bits on the key are rejected**
     - **Validates: Requirements 3.5**
-  - [ ] 6.11 Write property test for init failures
+  - [x] 6.11 Write property test for init failures
     - **Property 6: A failed init leaves no partial CA**
     - **Validates: Requirements 3.9**
-  - [ ] 6.12 Write property test for PEM export
+  - [x] 6.12 Write property test for PEM export
     - **Property 8: PEM export round-trips and carries no key material**
     - **Validates: Requirements 4.2**
-  - [ ] 6.13 Write example tests for `mitm-ca`
+  - [x] 6.13 Write example tests for `mitm-ca`
     - Modes and call order of `init_ca` on `MemFs` (key linked before certificate), refusal when one file exists, `export_der` equals the certificate DER, and `load_ca` never creates files when both are absent
     - _Requirements: 3.2, 3.7, 3.8, 4.3, 4.5_
 
-- [ ] 7. Checkpoint - CA_Provider
+- [x] 7. Checkpoint - CA_Provider
   - Run the full CI command set of task 5. Ensure all pass, and ask the user if questions arise.
 
-- [ ] 8. Implement the `mitm-logger` binary
-  - [ ] 8.1 Implement the `config` module
+- [x] 8. Implement the `mitm-logger` binary
+  - [x] 8.1 Implement the `config` module
     - `ConfigFile` (serde, `deny_unknown_fields`), `Overrides`, `Settings`, `LogLevel`, `LogFormat`
     - Default Config_File path and default CA path under `$XDG_CONFIG_HOME/mitm-logger` or `$HOME/.config/mitm-logger`
     - `resolve(flag, file, default)` and `Settings::validate` returning `SettingError { setting, value, reason }`
     - A missing file at the default path means no file, and a missing file named by `--config` is an error
     - _Requirements: 3.6, 5.1, 5.2, 5.3_
-  - [ ] 8.2 Write property test for precedence
+  - [x] 8.2 Write property test for precedence
     - **Property 9: Settings precedence is flag, then file, then default**
     - **Validates: Requirements 5.1**
-  - [ ] 8.3 Write property test for invalid settings
+  - [x] 8.3 Write property test for invalid settings
     - **Property 10: Invalid settings are rejected with the setting and value named**
     - **Validates: Requirements 5.3**
-  - [ ] 8.4 Implement the `logging` module
+  - [x] 8.4 Implement the `logging` module
     - `tracing-subscriber` to standard error, text or JSON, UTC RFC 3339 timestamp, level, named fields
     - `Secret<T>` whose `Debug` and `Display` write `[REDACTED]`
     - A capture writer for tests
     - _Requirements: 5.5_
-  - [ ] 8.5 Write property test for log secrecy
+  - [x] 8.5 Write property test for log secrecy
     - **Property 11: Secret values never reach log output**
     - **Validates: Requirements 5.5**
-  - [ ] 8.6 Implement the `cli` module
+  - [x] 8.6 Implement the `cli` module
     - `clap` derive structs: global `--config`, `--ca-path`, `--log-level`, `--log-format`, and the subcommands `run`, `ca init`, `ca export [--format pem|der] [<output-file>]`, `ca fingerprint`
     - A bare `mitm-logger` behaves as `run`, and every flag and subcommand has doc comments for `--help`
     - _Requirements: 4.2, 4.3, 4.4, 5.6, 8.1, 8.2, 8.3, 8.4, 8.5_
-  - [ ] 8.7 Implement the `shutdown` module
+  - [x] 8.7 Implement the `shutdown` module
     - A `SignalSource` trait, an ordered async hook registry, and a `CancellationToken`
     - The first SIGINT or SIGTERM runs the hooks and returns status 0, and a second signal during the hooks drops them, logs one `warn` entry, and exits with status 130
     - _Requirements: 5.4, 5.7_
-  - [ ] 8.8 Write example tests for `shutdown`
+  - [x] 8.8 Write example tests for `shutdown`
     - A channel signal source with a hook that never completes: the second signal yields exit status 130 without waiting
     - A normal hook list completes and yields status 0
     - _Requirements: 5.4, 5.7_
-  - [ ] 8.9 Implement the `commands` module
+  - [x] 8.9 Implement the `commands` module
     - `ca_init` prints the fingerprint to standard output, `ca_fingerprint` and `ca_export` call `load_ca` and write nothing on error
     - `ca_export` creates the output file only after `load_ca` succeeds, and overwrites an existing output file
     - `run` validates settings, initializes logging, loads the CA, logs `ca loaded` with the fingerprint and path, then waits for shutdown
     - Exit statuses: 0, 1 for CA and runtime errors, 2 for invalid settings or usage
     - _Requirements: 3.1, 3.4, 3.7, 4.1, 4.2, 4.3, 4.4, 4.5, 5.3, 5.4_
-  - [ ] 8.10 Wire the composition root in `main`
+  - [x] 8.10 Wire the composition root in `main`
     - Build `mitm-fs` and `mitm-clock`, call the command, and map the result to an exit status
     - The binary is the only crate that constructs Adapters
     - _Requirements: 1.4, 1.6_
 
-- [ ] 9. Write the binary integration tests
-  - [ ] 9.1 CA command tests against a temporary CA path
+- [x] 9. Write the binary integration tests
+  - [x] 9.1 CA command tests against a temporary CA path
     - `ca init` creates `ca-key.pem` (0600) and `ca-cert.pem` (0644) in a 0700 directory, prints the fingerprint, and the fingerprint equals the SHA-256 of the certificate DER
     - `ca fingerprint` and `ca export` (PEM, DER, file, standard output) output matches, and the export contains no private key
     - Failures: no CA, one file only, key with mode 0644, and `ca init` with an existing CA each exit 1, name the path, leave files unchanged, and print nothing to standard output
     - A failed init leaves no temporary file
     - _Requirements: 3.1, 3.2, 3.4, 3.5, 3.8, 3.9, 4.1, 4.2, 4.3, 4.4, 4.5, 7.1_
-  - [ ] 9.2 Configuration tests
+  - [x] 9.2 Configuration tests
     - A flag overrides the same Config_File setting
     - An invalid Config_File value, an unknown key, and a missing explicit `--config` each exit 2 and name the setting and value, and `run` never reaches the CA load
     - _Requirements: 5.1, 5.3, 7.2_
-  - [ ] 9.3 Run and signal tests
+  - [x] 9.3 Run and signal tests
     - `run` with a valid CA logs `ca loaded` with the fingerprint, then exits 0 on SIGTERM and on SIGINT in separate runs
     - `run` with no CA exits 1 and names `mitm-logger ca init`
     - _Requirements: 3.4, 5.4_
-  - [ ] 9.4 Help and non-goal tests
+  - [x] 9.4 Help and non-goal tests
     - `--help` and each subcommand's `--help` exit 0 and describe every flag
     - No flag or Config_File key exists for SOCKS, an upstream proxy, client certificates, or fingerprint mirroring
     - _Requirements: 5.6, 8.1, 8.2, 8.3, 8.4, 8.5_
 
-- [ ] 10. Checkpoint - binary
+- [x] 10. Checkpoint - binary
   - Run the full CI command set of task 5. Ensure all pass, and ask the user if questions arise.
 
-- [ ] 11. Add CI and release workflows
-  - [ ] 11.1 Create `.github/workflows/ci.yml`
+- [x] 11. Add CI and release workflows
+  - [x] 11.1 Create `.github/workflows/ci.yml`
     - Matrix: Linux x86_64, Linux aarch64, macOS x86_64, macOS aarch64
     - Steps: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace`, `cargo deny check bans`, `cargo xtask check`
     - A release build of `mitm-logger` followed by a link check (`ldd` on Linux, `otool -L` on macOS) that fails on any library outside the operating system's C runtime and system libraries
     - _Requirements: 1.8, 1.9, 1.10, 7.3_
-  - [ ] 11.2 Create `.github/workflows/release.yml`
+  - [x] 11.2 Create `.github/workflows/release.yml`
     - Trigger on a version tag, build the release binary on each of the four targets, and attach the executables to the GitHub release
     - No `cargo publish` step
     - _Requirements: 1.8, 1.15_
-  - [ ] 11.3 Run the link check locally on the release binary
+  - [x] 11.3 Run the link check locally on the release binary
     - Confirm the release build starts with `mitm-logger --help` and links no unexpected shared library
     - _Requirements: 1.9_
 
-- [ ] 12. Write and review the steering documents
-  - [ ] 12.1 Write the general Development_Steering and Testing_Steering under `practices/`
+- [x] 12. Write and review the steering documents
+  - [x] 12.1 Write the general Development_Steering and Testing_Steering under `practices/`
     - Hexagonal Ports and Adapters in a Rust workspace
     - Dependency policy with `cargo-deny` and allow lists
     - Workspace crate naming and publishing
@@ -342,25 +342,25 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Each document has a core principle, enforceable rules, and before-and-after examples taken from this repository's code
     - Check the existing documents first, and neither duplicate nor contradict them
     - _Requirements: 6.1, 6.2, 6.6, 6.7, 6.9_
-  - [ ] 12.2 Write the MITM Logger Steering_Documents under `project/`
+  - [x] 12.2 Write the MITM Logger Steering_Documents under `project/`
     - The crate map and the Denied_Crate list
     - CA and configuration conventions: CA file layout, flag over file over default, exit statuses
     - The glossary already holds all terms, so add none here
     - _Requirements: 6.1, 6.2, 6.6, 6.7, 6.9_
-  - [ ] 12.3 Review the steering against the finished code
+  - [x] 12.3 Review the steering against the finished code
     - Confirm each document matches the code as built, and correct any wrong or missing rule before this task is marked complete
     - _Requirements: 6.3, 6.4, 6.5, 6.8_
 
-- [ ] 13. Final verification and spec bookkeeping
-  - [ ] 13.1 Run the full verification
+- [x] 13. Final verification and spec bookkeeping
+  - [x] 13.1 Run the full verification
     - `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace`, `cargo test --workspace`, `cargo deny check bans`, and `cargo xtask check` all pass
     - Re-read Requirement 7 and confirm each of its criteria names a test that exists
     - _Requirements: 7.1, 7.2, 7.3_
-  - [ ] 13.2 Update the spec-execution steering
+  - [x] 13.2 Update the spec-execution steering
     - Set the foundation line in Current State to show design.md and tasks.md complete, update the "Last updated" date, and sync `design.md` to the code as built, without editing `requirements.md`
     - _Requirements: 6.8_
 
-- [ ] 14. Final checkpoint
+- [x] 14. Final checkpoint
   - Ensure every test passes, and ask the user if questions arise.
 
 ## Notes
