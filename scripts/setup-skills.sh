@@ -41,6 +41,3 @@ add_skills wshobson/agents \
 
 add_skills llm-coding/semantic-anchors \
     arc42-documentation
-
-add_skills github/awesome-copilot \
-    gh-cli
