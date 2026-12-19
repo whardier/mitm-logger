@@ -701,7 +701,12 @@ impl Parser {
             })),
         }
         for side in [&mut self.client, &mut self.server] {
-            side.phase = Phase::Switched;
+            // A direction that already reported an `Error` stays `Terminal`. The
+            // direction running this call holds a placeholder `Terminal` and is
+            // given `Switched` by its caller from the returned phase.
+            if !matches!(side.phase, Phase::Terminal) {
+                side.phase = Phase::Switched;
+            }
             side.gate = None;
             side.deferred.clear();
         }
@@ -1381,6 +1386,26 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn switch_keeps_a_direction_that_already_failed_terminal() {
+        // Found by the fuzz target: the request direction errors on the bytes after
+        // its head, then the 101 switches the connection. The error was reported, so
+        // the request direction stays Terminal.
+        let (parser, out) = push_all(&[
+            (
+                C,
+                b"GET /chat HTTP/1.1\r\nHost: h\r\nConnection: Upgrade\r\n\r\n\x81\x80",
+            ),
+            (S, SWITCH_RESPONSE),
+        ]);
+        assert!(
+            out.iter()
+                .any(|e| matches!(e, Event::Error(x) if x.direction == C))
+        );
+        assert_eq!(parser.state(C), DirectionState::Terminal);
+        assert_eq!(parser.state(S), DirectionState::Switched);
     }
 
     #[test]

@@ -100,3 +100,34 @@ jobs:
             { printf "unexpected shared library: %s\n", $0; bad = 1 }
             END { exit bad }
           ' link-report.txt
+
+  # Requirement 3 criterion 2 and 3 of the wire-http1 spec: fuzz the HTTP/1 parser for 60 seconds.
+  # cargo-fuzz needs nightly, so this is one Linux job outside the four-runner matrix. The
+  # libFuzzer defaults fail the run on a panic, an out-of-memory result (2 GiB RSS), and, with
+  # -timeout, a hang. It starts from the seed corpus in fuzz/corpus/http1.
+  fuzz:
+    name: Fuzz http1
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain (nightly)
+        uses: dtolnay/rust-toolchain@nightly
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+
+      - name: cargo fuzz run http1
+        run: cargo fuzz run http1 -- -max_total_time=60 -timeout=10
+
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-http1-artifacts
+          path: fuzz/artifacts/http1/
+          if-no-files-found: ignore

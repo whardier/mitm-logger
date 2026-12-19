@@ -236,7 +236,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Fixed examples, run before any property uses them, as the design requires
     - _Requirements: 3.1_
 
-- [ ] 9. Write the correctness property tests
+- [x] 9. Write the correctness property tests
   - [x] 9.1 Write property test for split invariance
     - **Property 1: Split invariance**
     - File `tests/prop_split_invariance.rs`, 256 cases, doc comment `Feature: mitm-logger-wire-http1, Property 1: Split invariance`
@@ -261,7 +261,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - **Property 6: Body length is determined per RFC 9112 section 6**
     - File `tests/prop_framing.rs`, against the reference table of RFC 9112 sections 6.1 to 6.3
     - **Validates: Requirements 2.3**
-  - [~] 9.7 Write property test for chunked bodies and trailers
+  - [x] 9.7 Write property test for chunked bodies and trailers
     - **Property 7: Chunked bodies are de-framed and Trailer fields are captured**
     - File `tests/prop_framing.rs` (chunked body case)
     - **Validates: Requirements 2.4**
@@ -269,7 +269,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - **Property 8: An error event ends the direction, names the first offending byte, and silences further input**
     - File `tests/prop_never_panics.rs`, with the shared terminal-state assertion helper, and a check that the other direction keeps producing events
     - **Validates: Requirements 1.4, 1.5**
-  - [~] 9.9 Write property test that the parser never panics
+  - [x] 9.9 Write property test that the parser never panics
     - **Property 9: The parser never panics**
     - File `tests/prop_never_panics.rs`, 256 cases over arbitrary bytes, arbitrary splits, both directions, and interspersed `end` calls
     - **Validates: Requirements 1.8**
@@ -285,35 +285,35 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - **Property 12: Buffered memory is bounded by undelivered input, not by message size**
     - File `tests/prop_memory.rs`, asserting `buffered_bytes()` during the head and after the body starts
     - **Validates: Requirements 1.6**
-  - [~] 9.13 Write property test for truncated input
+  - [x] 9.13 Write property test for truncated input
     - **Property 13: Incomplete input at connection end is reported with the bytes received**
     - File `tests/prop_truncation.rs`, covering `ContentLength`, `Chunked`, and an end inside a head
     - **Validates: Requirements 2.12**
 
-- [ ] 10. Write the example, conformance, and regression tests
-  - [~] 10.1 Write `tests/examples.rs`
+- [x] 10. Write the example, conformance, and regression tests
+  - [x] 10.1 Write `tests/examples.rs`
     - `interim_response_then_final` (a 103 then a 200), `upgrade_to_websocket` (a 101 naming `websocket`), `connect_tunnel` (a 2xx to CONNECT), and `http10_closes_after_one_response`
     - _Requirements: 2.6, 2.7, 2.8, 2.10_
-  - [~] 10.2 Write `tests/conformance.rs` and the vector files
+  - [x] 10.2 Write `tests/conformance.rs` and the vector files
     - Store the RFC 9112 message examples and the chunked example of section 7.1.3 as files in `tests/vectors/`, and assert the exact field values, reason phrases, framing, and chunk payloads that the RFC text gives
     - A conformance oracle is written inside the Workspace and is never a Denied_Crate
     - _Requirements: 2.1, 2.2, 2.4_
-  - [~] 10.3 Write `tests/regressions.rs` and its seed files
+  - [x] 10.3 Write `tests/regressions.rs` and its seed files
     - One `#[test]` that replays every `tests/regressions/*.bin` file into one direction and asserts no panic and a well-formed sequence (every `BodyStart` is closed by `BodyEnd` or `IncompleteBody`, or the direction ends in `Error`)
     - Add hand-written seeds: a TLS ClientHello sent to the request direction, a lone CR, and a chunk size that overflows `u64`
     - _Requirements: 1.8, 3.2_
 
-- [ ] 11. Add the fuzz target and the CI job
-  - [~] 11.1 Create the `fuzz/` crate and the `http1` target
+- [x] 11. Add the fuzz target and the CI job
+  - [x] 11.1 Create the `fuzz/` crate and the `http1` target
     - `fuzz/Cargo.toml` with its own `[workspace]`, `mitm-http1` by path, and `libfuzzer-sys` as test tooling; pin its version in this file, because the fuzz crate is outside the Workspace and cannot inherit from it, and confirm it fits the "test tooling" purpose of `dependency-policy.md`
     - `fuzz/fuzz_targets/http1.rs`: derive the cut point and the interleaving from the input itself, feed one `Parser`, call `end`, and assert the invariants of `design.md`: `push` and `end` return, `buffered_bytes()` stays within the Property 12 bound, and no event follows an `Error` from that direction
     - Commit `fuzz/Cargo.lock`, and add `fuzz/target/` and `fuzz/artifacts/` to `.gitignore`
     - _Requirements: 1.8, 3.2_
-  - [~] 11.2 Seed the corpus and run the target
+  - [x] 11.2 Seed the corpus and run the target
     - Copy the conformance vectors and the regression files into `fuzz/corpus/http1/`
     - Run `cargo fuzz run http1 -- -max_total_time=60` from `fuzz/` if `cargo-fuzz` and a nightly toolchain are installed, add every finding to `tests/regressions/` as a `.bin` file, and fix the parser; if they are not installed, report that and leave the CI job to run it
     - _Requirements: 1.8, 3.2_
-  - [~] 11.3 Add the `fuzz` job to `.github/workflows/ci.yml`
+  - [x] 11.3 Add the `fuzz` job to `.github/workflows/ci.yml`
     - One Linux runner, nightly toolchain, `cargo install cargo-fuzz`, and `cargo fuzz run http1 -- -max_total_time=60` with the existing pull request and `main` triggers; the four-runner `ci` matrix is unchanged
     - Fail the job on any panic, hang, or out-of-memory result
     - _Requirements: 3.2, 3.3_

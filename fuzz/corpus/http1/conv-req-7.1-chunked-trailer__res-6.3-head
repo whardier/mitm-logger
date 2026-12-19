@@ -1,0 +1,15 @@
+ÆPOST /upload HTTP/1.1
+Host: www.example.org
+Transfer-Encoding: chunked
+Trailer: Digest
+
+5
+hello
+6
+ world
+0
+Digest: abc123
+
+HTTP/1.1 200 OK
+Content-Length: 11
+

@@ -1,0 +1,20 @@
+}GET /fold HTTP/1.1
+Host: www.example.org
+X-Folded: first
+   second
+	third
+Accept: */*
+
+HTTP/1.1 200 OK
+Transfer-Encoding: chunked
+
+4
+Wiki
+5
+pedia
+8
+inchunks
+A
+0123456789
+0
+

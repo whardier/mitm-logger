@@ -1,0 +1,9 @@
+›GET /chat HTTP/1.1
+Host: www.example.org
+Connection: Upgrade
+Upgrade: websocket
+
+HTTP/1.0 200 OK
+Content-Type: text/plain
+
+until close

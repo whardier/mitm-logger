@@ -1,0 +1,28 @@
+[package]
+name = "mitm-fuzz"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+license = "MIT"
+
+[package.metadata]
+cargo-fuzz = true
+
+# This crate is outside the Workspace of the repository root. Its own [workspace]
+# table keeps Cargo from looking upward for one, and the root Cargo.toml does not
+# list it as a member.
+[workspace]
+
+[dependencies]
+# Test tooling (dependency-policy.md, purpose "test tooling"). Pinned here with
+# `=` because this crate cannot inherit from [workspace.dependencies].
+libfuzzer-sys = "=0.4.13"
+mitm-http1 = { path = "../crates/mitm-http1" }
+
+[[bin]]
+name = "http1"
+path = "fuzz_targets/http1.rs"
+test = false
+doc = false
+bench = false

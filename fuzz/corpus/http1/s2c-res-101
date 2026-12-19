@@ -1,0 +1,4 @@
+GHTTP/1.1 101 Switching Protocols
+Connection: Upgrade
+Upgrade: websocket
+

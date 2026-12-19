@@ -40,6 +40,18 @@
     "9.8 Write property test for terminal errors": {
       "status": "passed",
       "lastRunTimestamp": 1797662148342
+    },
+    "9.7 Write property test for chunked bodies and trailers": {
+      "status": "passed",
+      "lastRunTimestamp": 1797662303325
+    },
+    "9.9 Write property test that the parser never panics": {
+      "status": "passed",
+      "lastRunTimestamp": 1797662309259
+    },
+    "9.13 Write property test for truncated input": {
+      "status": "passed",
+      "lastRunTimestamp": 1797662329556
     }
   },
   "executionHistory": {
@@ -449,6 +461,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970035
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662267262
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662448664
       }
     ],
     "9.8 Write property test for terminal errors": [
@@ -473,6 +495,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970039
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662270709
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662449513
       }
     ],
     "9.10 Write property test for anomalies": [
@@ -531,6 +563,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970047
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662273960
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662450586
       }
     ],
     "10.1 Write `tests/examples.rs`": [
@@ -538,6 +580,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970049
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662277409
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662451363
       }
     ],
     "10.2 Write `tests/conformance.rs` and the vector files": [
@@ -545,6 +597,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970051
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662280361
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662452075
       }
     ],
     "10.3 Write `tests/regressions.rs` and its seed files": [
@@ -552,6 +614,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970053
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662457935
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662793963
       }
     ],
     "11.1 Create the `fuzz/` crate and the `http1` target": [
@@ -559,6 +631,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970055
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662462761
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662795031
       }
     ],
     "11.2 Seed the corpus and run the target": [
@@ -566,6 +648,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970057
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662803384
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663074456
       }
     ],
     "11.3 Add the `fuzz` job to `.github/workflows/ci.yml`": [
@@ -573,6 +665,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970059
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662466697
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662795651
       }
     ],
     "12. Checkpoint - tests, fuzz target, and the CI command set": [
@@ -770,6 +872,27 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797661910021
+      }
+    ],
+    "9. Write the correctness property tests": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662450593
+      }
+    ],
+    "10. Write the example, conformance, and regression tests": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662793965
+      }
+    ],
+    "11. Add the fuzz target and the CI job": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797663074458
       }
     ]
   }

@@ -229,3 +229,101 @@ proptest! {
         prop_assert_eq!(errors_in(&run.events, C2S).len(), 0);
     }
 }
+
+// ---------------------------------------------------------------------------
+// Task 9.9: the parser never panics.
+// ---------------------------------------------------------------------------
+
+/// Fragments that steer arbitrary input into the head, chunk, and framing paths, so
+/// the property reaches past the first line and not only the start-line rejection.
+const FRAGMENTS: &[&[u8]] = &[
+    b"GET / HTTP/1.1\r\n",
+    b"POST /x HTTP/1.0\r\n",
+    b"HTTP/1.1 200 OK\r\n",
+    b"HTTP/1.1 101 Switching Protocols\r\n",
+    b"HTTP/1.1 100 Continue\r\n\r\n",
+    b"CONNECT h:443 HTTP/1.1\r\n",
+    b"Content-Length: 5\r\n",
+    b"Content-Length: 99999999999999999999999\r\n",
+    b"Transfer-Encoding: chunked\r\n",
+    b"Upgrade: websocket\r\n",
+    b"a: b\r\n c\r\n",
+    b"x : y\n",
+    b"\r\n",
+    b"\n",
+    b"\r",
+    b"0\r\n\r\n",
+    b"ffffffffffffffff\r\n",
+    b"5;ext=1\r\nhello\r\n",
+    b"\x00\xff\x80",
+];
+
+/// A byte stream for one direction: raw bytes, or a mix of raw bytes and fragments.
+fn stream() -> BoxedStrategy<Vec<u8>> {
+    let piece = prop_oneof![
+        vec(any::<u8>(), 0..24),
+        proptest::sample::select(FRAGMENTS).prop_map(|f| f.to_vec()),
+    ];
+    prop_oneof![
+        vec(any::<u8>(), 0..512),
+        vec(piece, 0..24).prop_map(|pieces| pieces.concat()),
+    ]
+    .boxed()
+}
+
+/// Positions (as a step index modulo the step count plus one) and directions at
+/// which `end` is called between pushes.
+fn end_calls() -> BoxedStrategy<Vec<(usize, bool)>> {
+    vec((any::<usize>(), any::<bool>()), 0..6).boxed()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    /// **Feature: mitm-logger-wire-http1, Property 9: The parser never panics**
+    ///
+    /// For arbitrary bytes, split anywhere, pushed to either or both directions in
+    /// any order, with `end` calls interspersed (and pushes after `end`), `push` and
+    /// `end` return normally, and `buffered_bytes()` never exceeds the bytes pushed.
+    ///
+    /// **Validates: Requirements 1.8**
+    #[test]
+    fn parser_never_panics(
+        client in stream(),
+        server in stream(),
+        client_cuts in cuts(),
+        server_cuts in cuts(),
+        order in order(),
+        ends in end_calls(),
+    ) {
+        let steps = interleave(
+            split_bytes(&client, &client_cuts),
+            split_bytes(&server, &server_cuts),
+            &order,
+        );
+        let mut parser = mitm_http1::Parser::new();
+        let mut events = Vec::new();
+        let mut pushed = 0usize;
+        for index in 0..=steps.len() {
+            for (at, to_client) in &ends {
+                if at % (steps.len() + 1) == index {
+                    let direction = if *to_client { C2S } else { S2C };
+                    parser.end(direction, &mut events);
+                }
+            }
+            if let Some(step) = steps.get(index) {
+                parser.push(step.direction, &step.data, &mut events);
+                pushed += step.data.len();
+            }
+            prop_assert!(
+                parser.buffered_bytes() <= pushed,
+                "buffered {} > pushed {}",
+                parser.buffered_bytes(),
+                pushed
+            );
+        }
+        parser.end(C2S, &mut events);
+        parser.end(S2C, &mut events);
+        prop_assert!(parser.buffered_bytes() <= pushed);
+    }
+}

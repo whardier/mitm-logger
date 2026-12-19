@@ -12,6 +12,17 @@
 //! request in the equivalent case instead framed as `None`.
 //!
 //! **Validates: Requirements 2.3**
+//!
+//! Feature: mitm-logger-wire-http1, Property 7: Chunked bodies are de-framed and
+//! Trailer fields are captured
+//!
+//! For any sequence of chunk payloads and any Trailer field list, a chunked message
+//! body parses into `BodyData` events whose concatenated bytes equal the
+//! concatenation of the chunk payloads, with no chunk-size line or CRLF framing
+//! byte present, followed by a `BodyEnd` whose `trailers` equal the Trailer list in
+//! order. Chunk extensions are ignored and do not reach the body bytes.
+//!
+//! **Validates: Requirements 2.4**
 
 mod support;
 
@@ -20,7 +31,7 @@ use proptest::collection::vec;
 use proptest::prelude::*;
 use support::{
     BOTH, Body, C2S, MField, Message, ReqMethod, S2C, Step, WireOptions, bodyless_status,
-    expected_framing, interim_status, run_steps, write_message,
+    expected_framing, fields, interim_status, run_steps, write_message,
 };
 
 /// The framing headers a message carries: neither, only Content-Length, or only
@@ -190,5 +201,56 @@ proptest! {
         let expected = expected_framing(&request, ReqMethod::Other);
         prop_assert!(expected.is_some());
         prop_assert_eq!(body_start_framing(&run.events, C2S), expected);
+    }
+
+    #[test]
+    fn chunked_bodies_are_deframed_and_trailers_captured(
+        is_request in any::<bool>(),
+        chunks in vec(vec(any::<u8>(), 1..24), 0..5),
+        trailers in fields(3),
+        chunk_extension in any::<bool>(),
+        chunk_bare_lf in any::<bool>(),
+    ) {
+        let body = Body::Chunked { chunks: chunks.clone(), trailers: trailers.clone() };
+        let (head, direction) = if is_request {
+            (Message::request("POST", "/x", Version::Http11), C2S)
+        } else {
+            (Message::response(200, "OK", Version::Http11), S2C)
+        };
+        let msg = head.with_body(body);
+        let opts = WireOptions { chunk_extension, chunk_bare_lf, ..WireOptions::default() };
+        let wire = write_message(&msg, &opts);
+
+        let mut steps = Vec::new();
+        if !is_request {
+            let request = Message::request("GET", "/x", Version::Http11).with_body(Body::Empty);
+            let request_wire = write_message(&request, &WireOptions::default());
+            steps.push(Step { direction: C2S, data: request_wire.bytes.to_vec() });
+        }
+        steps.push(Step { direction, data: wire.bytes.to_vec() });
+        let run = run_steps(&steps, &BOTH);
+
+        let mut data = Vec::new();
+        let mut ends = Vec::new();
+        for event in &run.events {
+            match event {
+                Event::BodyData(d) if d.message.direction == direction => {
+                    data.extend_from_slice(&d.data);
+                }
+                Event::BodyEnd(e) if e.message.direction == direction => ends.push(e),
+                Event::Error(_) | Event::IncompleteBody(_) | Event::IncompleteHead(_) => {
+                    prop_assert!(false, "unexpected event {:?}", event);
+                }
+                _ => {}
+            }
+        }
+        prop_assert_eq!(data, chunks.concat());
+        prop_assert_eq!(ends.len(), 1);
+        let expected: Vec<_> = trailers.iter().map(MField::to_field).collect();
+        prop_assert_eq!(&ends[0].trailers, &expected);
+        prop_assert_eq!(
+            body_start_framing(&run.events, direction),
+            Some(BodyFraming::Chunked)
+        );
     }
 }
