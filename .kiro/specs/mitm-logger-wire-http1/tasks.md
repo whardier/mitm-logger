@@ -348,17 +348,17 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Run every command that the change added or touched and confirm its output and exit status, read each crate name and path against `Cargo.toml` and `crates/`, and say so in the report if the README was already wrong somewhere and was fixed
     - _Requirements: 3.3_
 
-- [ ] 15. Sync the spec and record its state
+- [x] 15. Sync the spec and record its state
   - [x] 15.1 Sync `design.md` to the code as built
     - Update names, structure, and techniques that the implementation chose differently, without changing behavior; do not edit `requirements.md`
     - Re-read Requirement 3 and confirm that each criterion still names a test that exists
     - _Requirements: 3.1, 3.2, 3.3_
-  - [~] 15.2 Update the spec status
+  - [x] 15.2 Update the spec status
     - Change the wire-http1 line of Current State in `.kiro/steering/project/spec-execution.md` to say tasks.md is complete, with the count of checked tasks, set "Last updated", and mirror it in the `README.md` spec status table
     - Leave every other spec's line unchanged
     - _Requirements: 3.3_
 
-- [~] 16. Final checkpoint
+- [x] 16. Final checkpoint
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`, and confirm the CI `fuzz` job passed on the pull request
   - Ensure every test passes, and ask the user if questions arise.
 

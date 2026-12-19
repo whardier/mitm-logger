@@ -27,7 +27,7 @@ The work is split into seven specs under `.kiro/specs/mitm-logger-<name>`, built
 | Spec | requirements.md | design.md | tasks.md |
 |---|---|---|---|
 | foundation | drafted | complete | complete (spec complete) |
-| wire-http1 | drafted | complete | drafted, no task started |
+| wire-http1 | drafted | complete | complete (spec complete) |
 | relay | drafted | not started | not started |
 | spool | drafted | not started | not started |
 | http-capture | drafted | not started | not started |
@@ -56,7 +56,7 @@ Planned, not built:
 
 `run` therefore opens no sockets and captures nothing.
 
-The wire-http1 spec has built `mitm-http1`, a library. It is a passive HTTP/1.0 and HTTP/1.1 parser: `Parser::push` and `Parser::end` take the bytes of one direction of a connection and append typed events (message heads, body data, anomalies, errors) to a list, and the parser never produces bytes for a peer. It has no network or filesystem access, depends only on `bytes`, and no listener, command, or setting uses it. The wire-http1 spec is not yet complete.
+The wire-http1 spec has built `mitm-http1`, a library. It is a passive HTTP/1.0 and HTTP/1.1 parser: `Parser::push` and `Parser::end` take the bytes of one direction of a connection and append typed events (message heads, body data, anomalies, errors) to a list, and the parser never produces bytes for a peer. It has no network or filesystem access, depends only on `bytes`, and no listener, command, or setting uses it. The wire-http1 spec is complete.
 
 ## Supported targets
 
