@@ -1,0 +1,29 @@
+{
+  "skills": {
+    "arc42-documentation": {
+      "commit": "78faf69e44bf74cd1c2094555d5be2faf7bcb7a4",
+      "computedHash": "8496bbf21e9d28602815b7b8566a9f6941a774dd1821208d78c7daad869dba7e",
+      "installMode": "copy",
+      "skillPath": "plugins/semantic-anchors/skills/arc42-documentation/SKILL.md",
+      "source": "LLM-Coding/Semantic-Anchors",
+      "sourceType": "github"
+    },
+    "architecture-patterns": {
+      "commit": "ec7a90c03fcb6a453bf79e14de611b23d04c1c53",
+      "computedHash": "bfd02e3b52c08838d3a93ac17def96318a41a00f77798f162bfb78669d38e713",
+      "installMode": "copy",
+      "skillPath": "plugins/backend-development/skills/architecture-patterns/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "git-commit": {
+      "commit": "ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b",
+      "computedHash": "90716f49501831c6c0679509b295495021eae83923d6a39035ce7c2d9cd2e8f2",
+      "installMode": "copy",
+      "skillPath": "skills/git-commit/SKILL.md",
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
