@@ -198,10 +198,10 @@ impl Ctx<'_, '_> {
         let mut anomalies = Vec::new();
         let mut conflict: Option<u64> = None;
 
-        if let (Some(first_cl), Some(first_te)) = (cl_fields.first(), te_fields.first()) {
-            if ends_in_chunked(te_fields) {
-                conflict = Some(first_cl.name_offset.max(first_te.name_offset));
-            }
+        if let (Some(first_cl), Some(first_te)) = (cl_fields.first(), te_fields.first())
+            && ends_in_chunked(te_fields)
+        {
+            conflict = Some(first_cl.name_offset.max(first_te.name_offset));
         }
 
         let mut first: Option<u64> = None;

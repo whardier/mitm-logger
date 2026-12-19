@@ -13,7 +13,7 @@ The foundation spec delivers no proxying. It delivers four things that every lat
 
 | Decision | Choice | Reason |
 |---|---|---|
-| Edition and MSRV | Edition 2024, `rust-version = "1.85"`, declared once in `[workspace.package]` | Native `async fn` in traits removes the `async-trait` dependency from the Ports. |
+| Edition and MSRV | Edition 2024, `rust-version = "1.97"` (raised from 1.85 by amendment A5), declared once in `[workspace.package]` | Native `async fn` in traits removes the `async-trait` dependency from the Ports. |
 | Port style | Traits with `impl Future` returns, used through generics, never `dyn` | No extra dependency, no boxing, in-memory doubles are plain structs. |
 | Where Ports live | New Domain_Core crate `mitm-ports`, with no first-party dependencies | Every Domain_Core crate needs them, and the Adapters must not be reachable from the Domain_Core. |
 | CA_Provider placement | `mitm-ca` is an Adapter that depends on `mitm-ports` and uses the filesystem and clock Ports | Certificate generation is an Adapter concern, and the Ports make its failure paths testable. |

@@ -394,6 +394,11 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - _Requirements: 6.12, 6.13_
   - [x] A4.2 Sync the foundation `design.md` steering table and coverage table, and check the README and `spec-execution.md` for statements that contradict criterion 13
 
+- [x] A5. Raise the minimum supported Rust version to the current stable release
+  - [x] A5.1 Set `rust-version = "1.97"` in the root `Cargo.toml` and `fuzz/Cargo.toml`, and update the README, the foundation `design.md`, and `workspace-crates.md`; confirm build, clippy, tests, and `cargo xtask check` pass; collapse the `if` chains that the newer clippy flags into let chains
+    - Reason: the spool design uses `std::fs::File::try_lock` (stable since Rust 1.89), and there is no need to hold the older minimum
+    - _Requirements: 1.2_
+
 ## Notes
 
 - Tasks within one wave of the dependency graph below do not depend on each other. Execute waves in order.
