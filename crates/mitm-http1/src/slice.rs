@@ -5,8 +5,9 @@
 //! returns `None` for a range that does not lie inside the input, and never
 //! panics. A range with `start == end` inside the input is valid and empty.
 
-// `parser.rs` does not use every helper yet (`end`, gates, and deferral arrive in
-// tasks 5.2 to 5.4); remove this allow once every helper has a caller.
+// Some helpers (`split_at_checked`, `slice_bytes_from`, `split_to_checked`,
+// `split_to_frozen`, `advance_checked`) have no caller outside tests; remove this
+// allow once each has one or is deleted.
 #![allow(dead_code)]
 
 use bytes::{Bytes, BytesMut};

@@ -15,10 +15,6 @@
 //! Offsets: every offset is a stream offset that counts bytes of the direction
 //! from 0. The scanner is created with the offset of the first byte it will see.
 
-// `position`, `head_offset`, and `in_progress` are used by `Parser::end` (task 5.4);
-// remove this allow then.
-#![allow(dead_code)]
-
 use bytes::{Bytes, BytesMut};
 
 use crate::event::{Anomaly, AnomalyKind, Direction, ErrorKind, Event, Field, ParseError, Version};

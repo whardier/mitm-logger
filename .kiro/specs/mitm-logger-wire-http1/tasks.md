@@ -183,7 +183,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Chunk sizes at 0, 1, `u64::MAX`, and one more, extensions, bare LF lines, and trailers, each split at every byte position
     - _Requirements: 2.4_
 
-- [ ] 5. Implement the two-direction `Parser`
+- [x] 5. Implement the two-direction `Parser`
   - [x] 5.1 Implement the per-direction processing loop in `parser.rs`
     - `Parser`, `Side`, and `Phase` as in the design, `new`, `push`, `state`, and `buffered_bytes`
     - Processing loop: `Head` runs the scanner, builds the head event, calls `choose_framing`, and emits `BodyStart`; `Body` runs the decoder and emits `BodyData` and `BodyEnd`; bytes after the end of a message start the next head in the same call
@@ -191,24 +191,24 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - An error event moves that direction to `Terminal` and drops later input; the other direction is unaffected
     - Checked arithmetic everywhere, with `Internal` as the failure result
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.6, 1.8, 2.1, 2.3, 2.4, 2.5_
-  - [~] 5.2 Implement response heads, pairing, and gates in `parser.rs`
+  - [x] 5.2 Implement response heads, pairing, and gates in `parser.rs`
     - Response direction: `Interim` events that do not advance the ordinal, `ResponseHead`, and `choose_framing` against the paired `RequestInfo`
     - `Gate::RequestHead`, the `deferred` buffer, and `settle` that runs until nothing changes after every `push` and `end`
     - A gate is met when its condition holds or the other direction is closed; `ResponseWithoutRequest` anomaly when the request direction closed with no request `n`
     - Pairing in order for pipelined requests
     - _Requirements: 1.10, 2.2, 2.3, 2.5, 2.6_
-  - [~] 5.3 Implement protocol switching in `parser.rs`
+  - [x] 5.3 Implement protocol switching in `parser.rs`
     - `Gate::RequestEnd` for 101 and CONNECT 2xx, and `Gate::Outcome` on the request direction after a request that carries CONNECT or Upgrade
     - `Upgrade` (with `UnsolicitedUpgrade` anomaly first when the request had no Upgrade header) and `Tunnel` events with `request_offset` and `response_offset`
     - Both directions become `Switched`, every deferred byte is dropped, and every gate is cleared
     - A non-2xx response to CONNECT and a non-101 response to an Upgrade request are ordinary responses
     - _Requirements: 1.10, 2.7, 2.8_
-  - [~] 5.4 Implement `end` in `parser.rs`
+  - [x] 5.4 Implement `end` in `parser.rs`
     - `IncompleteHead` for the end inside a head, `IncompleteBody` with `received` for any decoder except `UntilClose`, and `BodyEnd` with no trailers for `UntilClose`
     - `end` runs `settle` so a gate that waited on the closed direction is released, and a second `end` for the same direction does nothing
     - `DirectionState::Ended` once everything pushed has been processed
     - _Requirements: 1.4, 2.10, 2.12_
-  - [~] 5.5 Write a unit test for the `Internal` error path
+  - [x] 5.5 Write a unit test for the `Internal` error path
     - Corrupt the counters of a `Side` deliberately inside `parser.rs` test code, and check that `push` emits one `Error(Internal)`, the direction is `Terminal`, and nothing panics
     - _Requirements: 1.4, 1.8_
 

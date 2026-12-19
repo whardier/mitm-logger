@@ -12,9 +12,6 @@
 //! body byte and counts the bytes it is given, so its anomalies and errors
 //! carry stream offsets. Callers must feed it the direction's bytes in order.
 
-// The decoders are driven by `parser.rs`, which a later task writes.
-#![allow(dead_code)]
-
 use bytes::Bytes;
 
 use crate::event::{
