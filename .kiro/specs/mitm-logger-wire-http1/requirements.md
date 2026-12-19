@@ -30,6 +30,7 @@ Every term written with capitals and underscores, such as Passive_Parser or Batc
 8. THE Passive_Parser SHALL never panic on any input.
 9. FOR ALL valid byte streams, THE Passive_Parser SHALL emit Passive_Events from which the original message structure (start line or frame headers, field order, and body boundaries) can be reconstructed without loss.
 10. WHERE a Passive_Parser consumes both directions of a connection, THE Passive_Parser SHALL accept each direction as its own ordered byte stream, SHALL emit the same Passive_Events for each direction however the input of the two directions is interleaved, and SHALL use the other direction only for what protocol framing requires: the request method and upgrade state that determine a response's body framing, and the pairing of each response with its request.
+11. WHEN a Passive_Parser receives input that deviates from its protocol but still determines the framing of the current message with certainty, THE Passive_Parser SHALL emit one anomaly event describing the deviation and the byte offset, SHALL continue parsing, and SHALL enter its terminal state under criterion 4 only when the framing cannot be determined.
 
 ### Requirement 2: HTTP/1.0 and HTTP/1.1 parsing
 
@@ -49,6 +50,7 @@ Every term written with capitals and underscores, such as Passive_Parser or Batc
 10. THE HTTP/1.x Passive_Parser SHALL accept HTTP/1.0 messages, including connections that close after one response.
 11. THE HTTP/1.x Passive_Parser SHALL accept bare LF line endings, obsolete line folding, and header names of any case, and SHALL preserve them in its events.
 12. WHEN the connection ends before a message body is complete, THE HTTP/1.x Passive_Parser SHALL emit an incomplete-body event carrying the number of body bytes received.
+13. THE HTTP/1.x Passive_Parser SHALL treat as anomalies under Requirement 1 criterion 11 a bare LF line ending, obsolete line folding, whitespace between a header name and the colon, an octet in a field value that RFC 9110 does not allow, and a missing reason phrase, and SHALL emit the header or line as received.
 
 ### Requirement 3: Verification
 

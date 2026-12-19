@@ -398,3 +398,7 @@ __marimo__/
 
 ### Local
 tmp/
+
+### cargo-fuzz (crate outside the Workspace)
+fuzz/target/
+fuzz/artifacts/

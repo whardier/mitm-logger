@@ -1,0 +1,10 @@
+¬GET /fold HTTP/1.1
+Host: www.example.org
+X-Folded: first
+   second
+	third
+Accept: */*
+
+HTTP/1.1 204 No Content
+Content-Length: 5
+

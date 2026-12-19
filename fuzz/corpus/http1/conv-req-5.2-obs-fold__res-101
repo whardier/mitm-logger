@@ -1,0 +1,11 @@
+çGET /fold HTTP/1.1
+Host: www.example.org
+X-Folded: first
+   second
+	third
+Accept: */*
+
+HTTP/1.1 101 Switching Protocols
+Connection: Upgrade
+Upgrade: websocket
+

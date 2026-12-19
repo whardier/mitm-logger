@@ -1,0 +1,7 @@
+›GET http://www.example.org/pub/WWW/TheProject.html HTTP/1.1
+Host: www.example.org
+
+HTTP/1.0 200 OK
+Content-Type: text/plain
+
+until close

@@ -50,8 +50,33 @@ These rules cover the kinds of test that are not run on in-memory Ports. You MUS
 1. You MUST test a compiled binary from `crates/<name>/tests/*.rs`, start it with `Command::new(env!("CARGO_BIN_EXE_<name>"))` against a `tempfile` directory and a temporary `HOME`, and check files, modes, standard output, standard error, and the exit status. A test that starts a long-running process MUST wait with a timeout and kill the child on drop.
 1. You MUST test a signal by starting the process and sending the signal to its pid in a test of its own, and MUST NOT send a signal to the test process.
 1. You MUST test a crash by injecting a failure at every step of the operation with `MemFs::fail_on`, and by checking that no partial state remains. An abrupt kill (SIGKILL) of a real process MAY be added for a rule that only a real process can show.
-1. You MUST keep fuzz targets with `cargo-fuzz` in a `fuzz/` directory at the repository root that is not a Workspace member, one target per parser or decoder, named after the crate it exercises. A fuzz target MUST assert an invariant of its crate, and MUST NOT only check for a panic when an invariant exists. No target exists yet; the wire specs add them.
+1. You MUST keep fuzz targets with `cargo-fuzz` in a `fuzz/` directory at the repository root that is not a Workspace member, one target per parser or decoder, named after the crate it exercises. A fuzz target MUST assert an invariant of its crate, and MUST NOT only check for a panic when an invariant exists.
+1. You MUST commit only hand-named seeds in a fuzz corpus, and MUST list the 40-hexadecimal-character files that libFuzzer writes in `fuzz/.gitignore`, so that a run does not add hundreds of unnamed files to a commit. A crash input that the fuzzer finds becomes a named regression seed (see Regression Seeds), and the fuzz artifact itself is not committed.
+1. You MUST run each fuzz target in CI for a fixed time, on the nightly toolchain that `cargo-fuzz` needs, in a job of its own, and MUST upload the crash artifacts when the job fails. The `fuzz` job of `.github/workflows/ci.yml` runs `cargo fuzz run http1 -- -max_total_time=60 -timeout=10` from the seed corpus in `fuzz/corpus/http1`.
 1. You MUST write a conformance test against the text of the standard (RFC examples and test vectors) or against an oracle written inside the Workspace. A conformance oracle MUST NOT be a Denied_Crate, even in `dev-dependencies`.
+
+## Model-Based Parser Tests
+
+A parser test needs an oracle, and the oracle MUST NOT be a second parser. These rules give the oracle for a Passive_Parser-style crate that turns bytes into events. They live in one support module, `crates/mitm-http1/tests/support/mod.rs`, which each test file includes with `mod support;`.
+
+1. You MUST generate a structured message (the model), write it to bytes, and compute the expected events from the model, never from the bytes. `support::Message` holds the start line, fields, body or chunk list, and trailers. `support::write_message` renders it, and `support::expected_events` and `support::render` give the events the parser should emit.
+1. You MUST make the writer record every deviation it injects (`support::Mark`, returned in `support::Wire`), with its byte offset, so the oracle knows the expected anomalies without scanning the bytes. `support::inject` adds exactly one `support::Deviation` to a message and returns the `WireOptions` that write it.
+1. You MUST write strategies that produce only valid models, for example a response to `HEAD` or a 204 always carries `Body::Empty`, so the oracle never has to guess what a model means.
+1. You MUST compare events after canonicalization, and per direction. `support::canonical` merges consecutive body-data events of one message, because a parser that streams emits body bytes as they arrive and only the merged form is independent of how the input was split. `support::canonical_by_direction` returns the client and server lists separately, because the order of events across two directions legitimately depends on the order of the calls.
+1. You MUST test split invariance and interleaving invariance with one runner. `support::run_split` cuts each direction at generated points (`support::split_bytes`, where each cut is taken modulo `len + 1`, so any list of `usize` is a valid plan and shrinks well), orders the pieces with a generated list of booleans (`support::interleave`), feeds one parser, and calls `end` for each direction.
+1. You MUST compare the whole-slice run with the model as well as with the split run (`prop_split_invariance.rs`), so that a split run cannot agree with a wrong baseline.
+1. You MUST keep a model-based test a `proptest` property named for the rule, and keep the support module itself tested (`crates/mitm-http1/tests/support_unit.rs`), so that an oracle fault is not mistaken for a parser fault.
+
+### Regression Seeds
+
+1. You MUST keep each input that once broke the parser as a binary seed in `tests/regressions/`, and replay every seed from one test (`crates/mitm-http1/tests/regressions.rs`) that asserts the invariants of the fuzz target (the call returns, the buffer bound holds, no event follows an `Error` of its direction). A new finding then needs a file and no code.
+1. You MUST name a seed `<name>.c2s.bin` or `<name>.s2c.bin` for the direction it was found in, and `<name>.bin` when it has no direction. The replay sends every seed into each direction alone, once whole and once one byte at a time, and when both a `.c2s.bin` and a `.s2c.bin` of one name exist it also sends the two together as one conversation, in both orders.
+1. You MUST commit the `*.proptest-regressions` files that `proptest` writes beside a property file (for example `crates/mitm-http1/tests/prop_pairing.proptest-regressions`), because `proptest` replays them before it generates new cases. You MUST NOT edit or delete an entry to make a run pass. When the counterexample is worth a name, also add it as a seed.
+
+### Conformance Vectors
+
+1. You MUST write each vector by hand from the text of the standard, one file per example, named for its section (`req-3.2.1-origin-form.http`, `res-7.1.2-trailers.http`), and index them in `tests/vectors/README.md` with the section each comes from. The expected events are written out by hand in the test (`conformance.rs`) too. No file is produced by, or checked against, a third-party library.
+1. You MUST replay each vector whole, one byte at a time, and with the other direction first, and require the same events each time.
 
 ## Before and After
 
@@ -134,6 +159,53 @@ fn abs_path() -> impl Strategy<Value = PathBuf> {
 }
 ```
 
+### Oracle
+
+```rust
+// Before: the oracle is a second parser, so a shared misreading passes both.
+let expected = other_parser::parse(&wire);
+assert_eq!(parser_events(&wire), expected);
+
+// After (crates/mitm-http1/tests/prop_split_invariance.rs): the model that wrote the bytes
+// gives the expected events.
+let rendered = render(&conv);
+let whole = run_steps(&whole_steps(&rendered.client, &rendered.server, false), &BOTH);
+let (whole_client, whole_server) = canonical_by_direction(&whole.events);
+prop_assert_eq!(&whole_client, &canonical(&rendered.expected_client));
+prop_assert_eq!(&whole_server, &canonical(&rendered.expected_server));
+```
+
+### Split and interleaving invariance
+
+```rust
+// Before: one hand-chosen split stands for every way the network can cut the stream.
+parser.push(C2S, &wire[..10], &mut events);
+parser.push(C2S, &wire[10..], &mut events);
+
+// After (crates/mitm-http1/tests/prop_split_invariance.rs): generated cuts and order, compared
+// per direction after body data is merged.
+let split = run_split(&rendered.client, &rendered.server, &client_cuts, &server_cuts, &pick);
+let (split_client, split_server) = canonical_by_direction(&split.events);
+prop_assert_eq!(&split_client, &whole_client);
+prop_assert_eq!(&split_server, &whole_server);
+```
+
+### Fuzz target
+
+```rust
+// Before: the target only proves that the parser does not panic.
+fuzz_target!(|data: &[u8]| {
+    let mut parser = Parser::new();
+    parser.push(Direction::ClientToServer, data, &mut Vec::new());
+});
+
+// After (fuzz/fuzz_targets/http1.rs): the input carries its own split and interleaving
+// schedule, and each step asserts an invariant.
+parser.push(direction, chunk, &mut events);
+assert!(parser.buffered_bytes() <= pushed);
+watch.check(&parser, &events);
+```
+
 ## What This Prevents
 
 - **Slow or flaky tests** from real disks, sockets, and sleeps.
@@ -141,6 +213,9 @@ fn abs_path() -> impl Strategy<Value = PathBuf> {
 - **Silent side effects** that a returned value does not show.
 - **Doubles that drift** from the real Adapter.
 - **Properties that pass vacuously** because a filter discards most inputs.
+- **A shared misreading** between a parser and a second parser used as its oracle.
+- **Fuzz findings that are lost**, because a crash input is not turned into a named regression seed.
+- **A noisy corpus** of unnamed libFuzzer files in every commit.
 
 ## Related Documents
 

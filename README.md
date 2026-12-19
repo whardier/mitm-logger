@@ -27,7 +27,7 @@ The work is split into seven specs under `.kiro/specs/mitm-logger-<name>`, built
 | Spec | requirements.md | design.md | tasks.md |
 |---|---|---|---|
 | foundation | drafted | complete | complete (spec complete) |
-| wire-http1 | drafted | not started | not started |
+| wire-http1 | drafted | complete | complete (spec complete) |
 | relay | drafted | not started | not started |
 | spool | drafted | not started | not started |
 | http-capture | drafted | not started | not started |
@@ -48,13 +48,15 @@ Built:
 Planned, not built:
 
 - Listeners, host selection, TLS interception, and the relay: relay spec.
-- HTTP/1.x parsing: wire-http1 spec.
+- Attaching the HTTP/1.x parser to relayed bytes: relay spec (request-head parsing) and http-capture spec (whole parser).
 - The spool and its file format: spool spec.
 - HTTP capture and plaintext proxying: http-capture spec.
 - WebSocket and Server-Sent Events capture: ws-sse spec.
 - HTTP/2: http2 spec.
 
 `run` therefore opens no sockets and captures nothing.
+
+The wire-http1 spec has built `mitm-http1`, a library. It is a passive HTTP/1.0 and HTTP/1.1 parser: `Parser::push` and `Parser::end` take the bytes of one direction of a connection and append typed events (message heads, body data, anomalies, errors) to a list, and the parser never produces bytes for a peer. It has no network or filesystem access, depends only on `bytes`, and no listener, command, or setting uses it. The wire-http1 spec is complete.
 
 ## Supported targets
 
@@ -85,6 +87,28 @@ cargo xtask check
 ```
 
 `cargo xtask check` is an alias for the `xtask` crate (see [.cargo/config.toml](.cargo/config.toml)). It checks crate layering, the dependency policy, a source scan, and manifest and gitignore rules. CI runs the same commands. The release executable is `target/release/mitm-logger`.
+
+### HTTP/1.x parser tests
+
+`cargo test --workspace` includes the `mitm-http1` tests, which live in [crates/mitm-http1/tests](crates/mitm-http1/tests). To run only them:
+
+```sh
+cargo test -p mitm-http1
+```
+
+They consist of unit tests, `proptest` property tests (`prop_*.rs`: split and interleaving invariance, never-panics, bounded buffering, round trip, framing, anomalies), conformance vectors (`conformance.rs`, with files under `tests/vectors`), and regression inputs (`regressions.rs`, with files under `tests/regressions`). A failing property test records its input in a `*.proptest-regressions` file beside it, and later runs replay it first.
+
+### Fuzzing the HTTP/1.x parser
+
+The fuzz target is the crate [fuzz](fuzz), which is outside the Workspace and is not built by the commands above. It needs the nightly toolchain and `cargo-fuzz`:
+
+```sh
+cargo install cargo-fuzz --locked
+cd fuzz
+cargo +nightly fuzz run http1 -- -max_total_time=60 -timeout=10
+```
+
+It starts from the seed corpus in `fuzz/corpus/http1`, and fails on a panic, an out-of-memory result, or a hang. Crash inputs are written to `fuzz/artifacts/http1/`, which Git ignores. The `Fuzz http1` job of [ci.yml](.github/workflows/ci.yml) runs the same command on Linux (`ubuntu-24.04`) as a separate job outside the four-runner matrix.
 
 ## Commands
 
@@ -198,7 +222,7 @@ The macOS trust steps are untested: CI builds on macOS but does not run them. Ru
 
 ## Workspace layout
 
-Every crate has one layer. Wire crates know only bytes, the Domain_Core knows the Ports, Adapters implement Ports, and only the binary connects them. Only `mitm-ports`, `mitm-ca`, `mitm-fs`, `mitm-clock`, `mitm-testkit`, `mitm-logger`, and `xtask` have code today. The other crates are empty placeholders until their specs are built.
+Every crate has one layer. Wire crates know only bytes, the Domain_Core knows the Ports, Adapters implement Ports, and only the binary connects them. Only `mitm-http1`, `mitm-ports`, `mitm-ca`, `mitm-fs`, `mitm-clock`, `mitm-testkit`, `mitm-logger`, and `xtask` have code today. The other crates are empty placeholders until their specs are built.
 
 | Crate | Layer | Role |
 |---|---|---|
@@ -218,6 +242,8 @@ Every crate has one layer. Wire crates know only bytes, the Domain_Core knows th
 | `mitm-testkit` | Test doubles | In-memory Ports |
 | `mitm-logger` | Binary | Command line, configuration, logging, signals |
 | `xtask` | Tooling | `cargo xtask check` |
+
+The fuzz crate `fuzz` (package `mitm-fuzz`) is outside the Workspace and is not part of this map.
 
 The authoritative map is [crate-map.md](.kiro/steering/project/crate-map.md).
 

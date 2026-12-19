@@ -1,0 +1,7 @@
+rCONNECT www.example.com:80 HTTP/1.1
+Host: www.example.com
+
+HTTP/1.1 101 Switching Protocols
+Connection: Upgrade
+Upgrade: websocket
+

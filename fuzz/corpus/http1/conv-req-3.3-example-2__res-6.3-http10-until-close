@@ -1,0 +1,7 @@
+yOPTIONS * HTTP/1.1
+Host: www.example.org:8080
+
+HTTP/1.0 200 OK
+Content-Type: text/plain
+
+until close

@@ -1,0 +1,6 @@
+ùCONNECT www.example.com:80 HTTP/1.1
+Host: www.example.com
+
+HTTP/1.1 200 OK
+Content-Length: 11
+

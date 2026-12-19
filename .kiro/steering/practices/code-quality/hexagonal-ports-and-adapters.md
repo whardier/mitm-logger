@@ -37,6 +37,8 @@ You MUST follow these rules when adding or changing code in a workspace that use
 - `instant-now-only-in-clock`: only `mitm-clock` calls `Instant::now`.
 - `record-dependencies` and `spool-capture-edge`: the Record crate stays a leaf, and `mitm-spool` and `mitm-capture` never depend on each other.
 
+A Wire_Crate (here `mitm-http1`) sits outside this scheme and needs no Port. It takes bytes and returns events, and it depends on `bytes` only, so it cannot reach the clock, the filesystem, or the network at all. `domain-source-scan` does not list it. The `forbid-unsafe` and `instant-now-only-in-clock` checks reach it, and `passive-parser-contract.md` states the rest.
+
 ## Before and After
 
 ### Declaring a Port

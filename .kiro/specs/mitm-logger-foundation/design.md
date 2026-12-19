@@ -498,6 +498,8 @@ Error messages never include the CA key bytes. A `CaError` carries paths, modes,
 | 5.5 | Property 11 |
 | 5.6 | Example test per subcommand |
 | 6.1 to 6.9 | Task review and the steering documents listed below |
+| 6.10, 6.11 | `README.md`, and the README upkeep steering document listed below |
+| 6.12 | The trunk-based development steering document listed below, and the pull request template |
 | 7.1 to 7.3 | The tests named in "Test locations" below, and CI |
 | 8.1 to 8.5 | Example test that `--help` and the Config_File accept no setting for the excluded features |
 
@@ -532,6 +534,8 @@ Requirement 6 criteria 1 and 2 require steering that records these conventions. 
 | Testing with in-memory Port doubles and failure injection | `practices/` | `MemFs`, `FakeClock`, `fail_on(op, nth)`, `proptest` conventions. |
 | MITM Logger crate map and Denied_Crate list | `project/` | The crate table, Domain_Core and Adapter membership, the Denied_Crate list. |
 | MITM Logger CA and configuration conventions | `project/` | CA file layout, flag over file over default, exit statuses. |
+| README upkeep | `project/` | `README.md` changes in the same change as the code it describes, the status table mirrors Current State, only built work is described. |
+| Trunk-based development and pull requests | `practices/` | Short-lived branches from `main`, conventional commit PR titles, squash merge, CI green before merge, the PR checklist, and the repository settings the user applies by hand. |
 
 ## Correctness Properties
 

@@ -1,0 +1,9 @@
+GET /pub/WWW/TheProject.html HTTP/1.1
+Host: www.example.org
+
+HTTP/1.1 100 Continue
+
+HTTP/1.1 200 OK
+Content-Length: 2
+
+ok

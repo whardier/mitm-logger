@@ -26,6 +26,7 @@ You MUST follow these rules when adding or editing a workspace crate:
 1. You MUST add each new member to the `members` list of the root `Cargo.toml`.
 1. You MUST distribute a binary as per-target executables attached to a release, and MUST NOT publish to a crate registry.
 1. You MUST NOT require a crate name to be unique on a registry, since nothing is published.
+1. You MAY keep a `cargo-fuzz` crate in `fuzz/` outside the Workspace (here `mitm-fuzz`). It is not a member, so the inheritance and member rules above do not reach it. It sets `publish = false` itself, and `cargo xtask check` does not check it.
 
 ## Enforcement in This Repository
 

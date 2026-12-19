@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 0a1bfc4874cba2fa1f69cd1631cb68481e14421f9f9ee76241f48545ee835f94 # shrinks to (_conflict, fields) = (DifferingLengths, [MField { name: [88, 45, 69, 120, 116, 114, 97], value: [49] }, MField { name: [67, 111, 110, 116, 101, 110, 116, 45, 76, 101, 110, 103, 116, 104], value: [48] }, MField { name: [67, 111, 110, 116, 101, 110, 116, 45, 76, 101, 110, 103, 116, 104], value: [49] }]), status = 200
