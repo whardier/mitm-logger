@@ -27,6 +27,7 @@ You MUST follow these rules when adding or changing code in a workspace that use
 1. You MUST keep one monotonic reading and one wall-clock reading separate in the clock Port. Ages and intervals use the monotonic reading, and timestamps written to output use the wall-clock reading.
 1. You MUST put each new facility that touches the outside world behind a Port before using it in domain code, and add an in-memory double for it to the shared test-double crate in the same change.
 1. You MUST NOT silence the architecture checks to land a change. A failing `cargo xtask check` means the boundary is crossed, so move the code instead.
+1. You MUST declare a trait that an Adapter calls and the domain implements (an inbound Port, here the tap of the relay) in the Ports crate too, because the Adapter cannot depend on the domain crate that implements it. You MUST make each method of such a trait synchronous and infallible when the Adapter must never wait for the domain, and MUST add a recording double for it to the test-double crate.
 
 ## Enforcement in This Repository
 

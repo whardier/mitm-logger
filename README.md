@@ -28,7 +28,7 @@ The work is split into seven specs under `.kiro/specs/mitm-logger-<name>`, built
 |---|---|---|---|
 | foundation | drafted | complete | complete (spec complete) |
 | wire-http1 | drafted | complete | complete (spec complete) |
-| relay | drafted | not started | not started |
+| relay | drafted | complete | not started |
 | spool | drafted | complete | not started |
 | http-capture | drafted | not started | not started |
 | ws-sse | drafted | not started | not started |

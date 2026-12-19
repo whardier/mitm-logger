@@ -21,7 +21,7 @@ Last updated: 2026-12-19
 
 - foundation: requirements drafted. design.md complete and synced to the code as built. tasks.md complete. All 82 tasks are checked and the CI commands pass; the spec is complete.
 - wire-http1: requirements drafted. design.md complete. tasks.md complete. All 67 tasks are checked and the CI commands pass; the spec is complete.
-- relay: requirements drafted. design.md not started. tasks.md not started.
+- relay: requirements drafted. design.md complete. tasks.md not started.
 - spool: requirements drafted. design.md complete. tasks.md not started.
 - http-capture: requirements drafted. design.md not started. tasks.md not started.
 - ws-sse: requirements drafted. design.md not started. tasks.md not started.
