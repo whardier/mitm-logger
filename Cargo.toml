@@ -29,7 +29,7 @@ license = "MIT"
 repository = "https://github.com/whardier/mitm-logger"
 
 # Shared dependency version table. Members inherit with `name.workspace = true`.
-# Each crate may only depend on what policy/allowed-deps.toml lists for it.
+# Direct dependencies follow .kiro/steering/practices/code-quality/dependency-policy.md.
 [workspace.dependencies]
 # First-party crates, always by path.
 mitm-ca = { path = "crates/mitm-ca" }

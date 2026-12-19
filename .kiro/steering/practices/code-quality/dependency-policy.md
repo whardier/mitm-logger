@@ -1,63 +1,78 @@
 ---
-title: Dependency Policy with cargo-deny and Allow Lists
-description: Keeps the dependency graph small and intentional with a ban list, a per-crate allow list, and shared version tables
+title: Dependency Policy - What to Allow and What to Deny
+description: States which dependencies a workspace may use, which it must never use, and how shared version tables are kept
 category: code-quality
 inclusion: fileMatch
-fileMatchPattern: "**/Cargo.toml,deny.toml,policy/*.toml"
+fileMatchPattern: "**/Cargo.toml"
 ---
 
-# Dependency Policy with cargo-deny and Allow Lists
+# Dependency Policy - What to Allow and What to Deny
 
 ## Core Principle
 
-**A dependency is a decision, and the decision is written down where CI can check it.** A ban list stops crates the project must never use, anywhere in the graph. A per-crate allow list stops a crate from gaining a direct dependency by accident.
+**A dependency is a decision made by a person, and this document says how to make it.** Nothing checks it mechanically. The author, the agent, and the reviewer apply the lists below, and ask when unsure.
 
-This document applies to any Rust workspace. The crates this project bans and its crate map are in the `project/` steering.
+The crate map of this project is in `project/crate-map.md`. The Denied_Crate term is defined in `project/glossary.md`.
 
-## Rules
+## Deny
 
-You MUST follow these rules when adding, changing, or removing a dependency:
+A Denied_Crate MUST NOT appear anywhere in the resolved dependency graph. That covers normal, build, and development dependencies, direct and transitive.
+
+The Denied_Crate line of `project/glossary.md` is the authoritative list. It names `h2`, `hyper`, `httparse`, `hpack`, `loona-hpack`, `tungstenite`, `tokio-tungstenite`, `fastwebsockets`, `hudsucker`, and `http-mitm-proxy`.
+
+It also covers any other library that provides HTTP/1, HTTP/2, HPACK, WebSocket, or MITM proxy functionality, even if no list names it. Judge by what the library does, not by its name.
+
+- You MUST implement a capability that only a Denied_Crate offers inside a Workspace crate. You MUST NOT add the Denied_Crate to make a build pass.
+- You MUST NOT add a Denied_Crate as a dev-dependency or build-dependency "just for tests".
+- You MUST read `cargo tree` (for example `cargo tree -i <crate>` for a suspect name) when you add or upgrade a dependency, and confirm that the new transitive crates include no Denied_Crate. A new dependency that pulls one in is rejected, whatever it is used for.
+- You MUST add a newly discovered Denied_Crate to the glossary line and to the list in `project/crate-map.md` in the same commit.
+
+## Allow
+
+A direct dependency is permitted only for one of these purposes:
+
+- the async runtime (`tokio`, `tokio-util`)
+- byte buffers (`bytes`)
+- TLS (`rustls`, `tokio-rustls`, `rustls-platform-verifier`)
+- certificate generation and parsing (`rcgen` and its X.509 helpers)
+- compression codecs (`flate2`, `brotli`, `zstd`)
+- command-line parsing
+- configuration parsing
+- structured logging
+- file-system primitives for no-replace rename and durable flush
+- test tooling
+
+Further rules:
+
+- A Wire_Crate depends on `bytes` only, and on `proptest` in test code.
+- The Spool_Writer writes YAML with a first-party emitter and depends on no YAML library outside test code.
+- You MUST NOT add a dependency for a few lines of code. Prefer the standard library or a small local function, and justify any new direct dependency in the commit message.
+
+## When Unsure
+
+If a dependency fits no purpose above, or you cannot tell whether a library provides protocol or proxy functionality, stop and ask the user. Do not add it first and explain later. An agent MUST NOT decide the question alone.
+
+## Version and Feature Rules
 
 1. You MUST declare every third-party version once, in `[workspace.dependencies]` of the root `Cargo.toml`, and inherit it in members with `name.workspace = true`. A member MUST NOT pin its own version.
 1. You MUST declare first-party crates as path dependencies in `[workspace.dependencies]`, and MUST NOT reference them by version.
 1. You MUST set `default-features = false` in the shared table for a crate whose default features reach beyond what the workspace needs, and MUST enable features per member (for example `tokio` with `rt` and `macros` in a domain crate, and `net`, `fs`, `time` in Adapters only).
-1. You MUST add a direct dependency to the crate's entry in `policy/allowed-deps.toml` in the same commit that adds it to `Cargo.toml`. A crate with no entry may depend on nothing.
 1. You MUST list normal and build dependencies under `dependencies`, and test-only dependencies under `dev-dependencies`.
-1. You MUST keep the ban list in `deny.toml`, and MUST NOT set `exclude-dev`, so bans apply to dev and build dependencies as well.
-1. You MUST run `cargo deny check bans` in CI and fail the build on any hit.
-1. You MUST NOT remove or weaken a ban to make a build pass. If a required capability exists only in a banned crate, implement it inside a workspace crate.
-1. You MUST NOT add a dependency for a few lines of code. Prefer the standard library or a small local function, and justify any new direct dependency in the commit message.
 1. You MUST commit `Cargo.lock` for a workspace that ships a binary.
-
-## What Each File Does
-
-| File | Question it answers | Checked by |
-|---|---|---|
-| `deny.toml` | Is any banned crate anywhere in the resolved graph? | `cargo deny check bans` |
-| `policy/allowed-deps.toml` | Does this crate declare only the direct dependencies it is allowed? | `cargo xtask check` (`allow-list`) |
-| Root `Cargo.toml` | Which version and features does the workspace use? | `cargo xtask check` (`inherit-dependency`, `inherit-package`) |
-
-The two files overlap on purpose. The ban list sees transitive dependencies and the allow list does not. The allow list sees a new direct dependency that nothing bans and the ban list does not.
 
 ## Before and After
 
 ### Adding a dependency
 
 ```toml
-# Before: a member pins its own version and the allow list is not updated.
+# Before: a member pins its own version.
 # crates/mitm-ca/Cargo.toml
 [dependencies]
 sha2 = "0.11"
 
-# After: the version lives in the root table, the member inherits it,
-# and policy/allowed-deps.toml lists it.
-# crates/mitm-ca/Cargo.toml
+# After: the version lives in the root table and the member inherits it.
 [dependencies]
 sha2.workspace = true
-
-# policy/allowed-deps.toml
-[mitm-ca]
-dependencies = ["mitm-ports", "rcgen", "x509-parser", "pem", "sha2", "time"]
 ```
 
 ### Features
@@ -81,35 +96,15 @@ tokio = { workspace = true, features = ["rt", "macros"] }
 [dependencies]
 proptest.workspace = true
 
-# After (policy/allowed-deps.toml): kept in dev-dependencies.
-[mitm-http1]
-dependencies = ["bytes"]
-dev-dependencies = ["proptest"]
-```
-
-### Ban list
-
-```toml
-# Before: bans skip test code.
-[graph]
-exclude-dev = true
-
-# After (deny.toml): dev and build dependencies are checked too.
-[graph]
-all-features = true
-
-[bans]
-multiple-versions = "allow"
-deny = [
-    { crate = "h2" },
-    { crate = "hyper" },
-]
+# After: kept in dev-dependencies.
+[dev-dependencies]
+proptest.workspace = true
 ```
 
 ## What This Prevents
 
-- **Banned code arriving transitively** through an innocent-looking dependency.
-- **Banned code in test code**, which later migrates into production.
+- **Denied code arriving transitively** through an innocent-looking dependency.
+- **Denied code in test code**, which later migrates into production.
 - **Version drift** between members.
 - **Unreviewed dependencies** that no one decided to add.
 - **Layer leaks**, such as a domain crate gaining a network dependency through a feature flag.

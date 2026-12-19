@@ -45,12 +45,12 @@ Every term written with capitals and underscores, such as Passive_Parser or Batc
 #### Acceptance Criteria
 
 1. THE Workspace SHALL contain no Denied_Crate anywhere in its resolved dependency graph, including transitive dependencies.
-2. THE Workspace SHALL enforce criterion 1 with a committed `cargo-deny` configuration that lists every Denied_Crate in its ban list, and CI SHALL fail when `cargo deny check bans` reports a violation.
+2. Withdrawn: mechanical enforcement through `cargo-deny` added more moving parts than it was worth. Criterion 1 is upheld by the dependency steering and by human review.
 3. THE Workspace SHALL permit direct dependencies only for these purposes: the async runtime (`tokio`, `tokio-util`), byte buffers (`bytes`), TLS (`rustls`, `tokio-rustls`, `rustls-platform-verifier`), certificate generation and parsing (`rcgen` and its X.509 helpers), compression codecs (`flate2`, `brotli`, `zstd`), command-line parsing, configuration parsing, structured logging, file-system primitives for no-replace rename and durable flush, and test tooling.
-4. THE Workspace SHALL commit a per-crate allow list of direct dependencies, and WHEN a change adds a direct dependency that is absent from the allow list of its crate, CI SHALL fail.
+4. Withdrawn: the per-crate allow list file is dropped. Criterion 3 is upheld by the dependency steering and by human review.
 5. THE Spool_Writer SHALL write YAML with a first-party emitter and SHALL NOT depend on a YAML library outside test code.
 6. IF a required capability is available only from a Denied_Crate, THEN THE maintainers SHALL implement the capability inside a Workspace crate rather than add the Denied_Crate.
-7. THE Workspace SHALL apply the ban list of criterion 2 to normal, build, and development dependencies on every supported target, so that no Denied_Crate appears in the resolved dependency graph of any Workspace crate, including its test code.
+7. Withdrawn: it applied the `cargo-deny` ban list of criterion 2, which is withdrawn. Criterion 1 still covers normal, build, and development dependencies, and the dependency steering says so.
 
 ### Requirement 3: Certificate authority persistence
 
@@ -118,7 +118,7 @@ Every term written with capitals and underscores, such as Passive_Parser or Batc
 
 1. THE Workspace SHALL include tests that run `mitm-logger ca init`, `mitm-logger ca export`, and `mitm-logger ca fingerprint` against a temporary CA path and check the files created, their permissions, the output, and each failure of Requirement 3 criteria 4, 8, and 9.
 2. THE Workspace SHALL include tests that a command-line flag overrides the same Config_File setting and that an invalid setting fails as Requirement 5 criterion 3 specifies.
-3. WHEN this spec is complete, THE Workspace SHALL have a passing CI run of every command in Requirement 1 criterion 10, of `cargo deny check bans`, and of every test this spec adds.
+3. WHEN this spec is complete, THE Workspace SHALL have a passing CI run of every command in Requirement 1 criterion 10 and of every test this spec adds.
 
 ### Requirement 8: Non-goals
 

@@ -66,7 +66,7 @@ The list of specs is append-only. New specs are expected, and they are added wit
 
 Some specs are written to be extended by later ones. These changes are expected, and each has one correct home:
 
-- **foundation** grows whenever a later spec adds a configuration setting or a command-line flag (Requirement 5), a direct dependency (the per-crate allow list of Requirement 2), or a steering convention (Requirement 6). The later spec states the need; the change lands in foundation's files and code.
+- **foundation** grows whenever a later spec adds a configuration setting or a command-line flag (Requirement 5), a direct dependency (the dependency purposes of Requirement 2), or a steering convention (Requirement 6). The later spec states the need; the change lands in foundation's files and code.
 - **wire-http1** owns the Passive_Parser contract (Requirement 1) for every parser. If ws-sse or http2 finds the contract wrong or incomplete, the contract is amended in wire-http1 and the HTTP/1.x parser is brought into line in the same change. A parser never carries a private exception to the contract.
 - **spool** owns the Record model and the file schema (Requirement 5). Each capture spec adds the keys of its record kinds there, with a reference Element, and follows the schema version rule of Requirement 5 criterion 14. The reference Elements are kept in the spool format Steering_Document that Requirement 5 criterion 15 calls for.
 - **relay** owns the tap that capture attaches to (Requirement 3). A capture spec that needs more from the tap amends relay.

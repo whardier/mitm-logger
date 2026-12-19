@@ -1,4 +1,4 @@
-# Continuous integration. Implements Requirement 1 criteria 8, 9, and 10, Requirement 2 criterion 2,
+# Continuous integration. Implements Requirement 1 criteria 8, 9, and 10
 # and Requirement 7 criterion 3 of the foundation spec.
 name: CI
 
@@ -42,11 +42,6 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Install cargo-deny
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-deny
-
       - name: cargo fmt --check
         run: cargo fmt --check
 
@@ -58,9 +53,6 @@ jobs:
 
       - name: cargo test
         run: cargo test --workspace
-
-      - name: cargo deny check bans
-        run: cargo deny check bans
 
       - name: cargo xtask check
         run: cargo xtask check

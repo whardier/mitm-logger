@@ -1,12 +1,8 @@
 //! `cargo xtask check`: architecture and policy checks for the workspace.
 //!
-//! Loads `cargo metadata` and `policy/allowed-deps.toml`, runs every registered check, prints each
-//! violation with its file and rule, and exits non-zero when any rule fails.
+//! Loads `cargo metadata`, runs every registered check (layering, manifest, source scan, and
+//! gitignore), prints each violation with its file and rule, and exits non-zero when any rule fails.
 
-mod allow;
-mod allow_check;
-#[cfg(test)]
-mod allow_check_props;
 mod graph;
 mod manifest;
 mod policy;
@@ -19,23 +15,18 @@ use std::process::ExitCode;
 
 use cargo_metadata::{Metadata, MetadataCommand};
 
-use crate::allow::{AllowList, AllowListError};
 use crate::report::Violation;
-
-const ALLOW_LIST_PATH: &str = "policy/allowed-deps.toml";
 
 /// Everything a check reads.
 pub struct Context {
     pub root: PathBuf,
     pub metadata: Metadata,
-    pub allow: AllowList,
 }
 
 #[derive(Debug)]
 enum XtaskError {
     Usage(String),
     Metadata(cargo_metadata::Error),
-    AllowList(AllowListError),
 }
 
 impl fmt::Display for XtaskError {
@@ -43,7 +34,6 @@ impl fmt::Display for XtaskError {
         match self {
             XtaskError::Usage(message) => write!(f, "{message}"),
             XtaskError::Metadata(source) => write!(f, "cannot load cargo metadata: {source}"),
-            XtaskError::AllowList(source) => write!(f, "{source}"),
         }
     }
 }
@@ -53,12 +43,6 @@ impl std::error::Error for XtaskError {}
 impl From<cargo_metadata::Error> for XtaskError {
     fn from(source: cargo_metadata::Error) -> Self {
         XtaskError::Metadata(source)
-    }
-}
-
-impl From<AllowListError> for XtaskError {
-    fn from(source: AllowListError) -> Self {
-        XtaskError::AllowList(source)
     }
 }
 
@@ -75,19 +59,12 @@ fn load_context() -> Result<Context, XtaskError> {
     let metadata = MetadataCommand::new()
         .manifest_path(root.join("Cargo.toml"))
         .exec()?;
-    let allow = AllowList::load(&root.join(ALLOW_LIST_PATH))?;
-    Ok(Context {
-        root,
-        metadata,
-        allow,
-    })
+    Ok(Context { root, metadata })
 }
 
 /// Every registered check, in report order. Later tasks append their checks here.
 fn run_checks(context: &Context) -> Vec<Violation> {
     let mut violations = Vec::new();
-    let manifests = allow_check::crate_deps(&context.metadata, &context.root);
-    violations.extend(allow_check::check_allow_list(&manifests, &context.allow));
     violations.extend(manifest::check_workspace(context));
     violations.extend(scan::check_sources(context));
     violations.extend(policy::check_policy(context));

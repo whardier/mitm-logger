@@ -1,6 +1,6 @@
 ---
 title: MITM Logger Crate Map and Denied Crates
-description: "Lists every MITM Logger Workspace crate with its layer, the dependency directions that are allowed, and the Denied_Crate ban list with the files that enforce it"
+description: "Lists every MITM Logger Workspace crate with its layer, the dependency directions that are allowed, and the Denied_Crate list"
 category: project
 tags:
 inclusion: always
@@ -17,14 +17,14 @@ The general rules behind this map are in `practices/`. This file holds only what
 ## RULES
 
 1. You MUST place a new Workspace crate in one row of the crate map below, and add the row in the same commit as the crate.
-1. You MUST NOT make a Wire_Crate depend on anything except `bytes` and, in test code, `proptest`. The per-crate allow list is `policy/allowed-deps.toml`.
+1. You MUST NOT make a Wire_Crate depend on anything except `bytes` and, in test code, `proptest`.
 1. You MUST NOT make a Domain_Core crate depend, directly or transitively, on an Adapter crate or on `mitm-logger`.
 1. You MUST NOT make `mitm-spool` and `mitm-capture` depend on each other. Both take the Record types from `mitm-record`.
 1. You MUST construct Adapters only in the `mitm-logger` binary crate.
 1. You MUST NOT add a Denied_Crate to any `Cargo.toml`, including `[dev-dependencies]` and `[build-dependencies]`.
 1. You MUST implement a capability that only a Denied_Crate offers inside a Workspace crate.
-1. You MUST change the Denied_Crate line of `glossary.md` and the `deny` list of `deny.toml` in the same commit. `cargo xtask check` fails when they differ.
-1. You MUST add a direct dependency to a crate only after adding it to that crate's entry in `policy/allowed-deps.toml`, with the purpose that Requirement 2 criterion 3 of the foundation spec permits.
+1. You MUST change the Denied_Crate line of `glossary.md` and the list under Denied Crates below in the same commit.
+1. You MUST add a direct dependency only for a purpose that Requirement 2 criterion 3 of the foundation spec permits, as `practices/code-quality/dependency-policy.md` states, and MUST ask when unsure.
 
 ## Crate Map
 
@@ -45,7 +45,7 @@ The general rules behind this map are in `practices/`. This file holds only what
 | `mitm-intercept` | Adapter | Interceptor |
 | `mitm-testkit` | Test doubles | In-memory Ports: `MemFs`, `FakeClock`, and an in-memory transport |
 | `mitm-logger` | Binary | Composition root, command line, configuration, logging, signals |
-| `xtask` | Tooling | `cargo xtask check`: layering, allow list, source scan, policy files |
+| `xtask` | Tooling | `cargo xtask check`: layering, source scan, manifest and gitignore checks |
 
 `mitm-record` and `mitm-ports` are counted with the Domain_Core by `xtask`, which keeps the list in `DOMAIN_CRATES` and `ADAPTER_CRATES` of `xtask/src/graph.rs`. Change that list when this table changes.
 
@@ -65,20 +65,16 @@ mitm-testkit ->  mitm-ports
 
 ## Denied Crates
 
-The authoritative list is the Denied_Crate line of `glossary.md`. At the time of writing it names these crates, which `deny.toml` bans:
+The authoritative list is the Denied_Crate line of `glossary.md`. At the time of writing it names these crates:
 
 - `h2`, `hyper`, `httparse`
 - `hpack`, `loona-hpack`
 - `tungstenite`, `tokio-tungstenite`, `fastwebsockets`
 - `hudsucker`, `http-mitm-proxy`
 
-The glossary also bans any other library that provides HTTP/1, HTTP/2, HPACK, WebSocket, or MITM proxy functionality. A name cannot be listed for such a library until it is known, so a reviewer applies that sentence to every new direct dependency.
+The glossary also denies any other library that provides HTTP/1, HTTP/2, HPACK, WebSocket, or MITM proxy functionality. A name cannot be listed for such a library until it is known.
 
-Enforcement has three layers, and each one catches what the others cannot:
-
-- `cargo deny check bans` reads `deny.toml` and checks the whole resolved graph, including dev and build dependencies. `deny.toml` never sets `exclude-dev`.
-- `cargo xtask check` compares the glossary line with `deny.toml` and checks each crate's direct dependencies against `policy/allowed-deps.toml`.
-- Review applies the "any other library" sentence.
+A reviewer applies that sentence to every new direct dependency, and checks `cargo tree` for Denied_Crates among its transitive dependencies. Dev and build dependencies count. The rules are in `practices/code-quality/dependency-policy.md`.
 
 ## Simple Examples
 
@@ -111,11 +107,11 @@ let clock = SystemClock::new();
 commands::ca_init(&fs, &clock, &paths, &mut stdout).await?;
 ```
 
-### Before/After: Ban list edit
+### Before/After: Denied_Crate list edit
 
 ```text
-Before: a new library name is added to deny.toml only. `cargo xtask check` reports deny-consistency.
-After:  the name is added to the Denied_Crate line of glossary.md and to deny.toml in one commit.
+Before: a new library name is added to the list in crate-map.md only.
+After:  the name is added to the Denied_Crate line of glossary.md and to crate-map.md in one commit.
 ```
 
 ## Related Documents

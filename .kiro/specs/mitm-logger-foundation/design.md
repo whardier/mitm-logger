@@ -5,7 +5,7 @@
 The foundation spec delivers no proxying. It delivers four things that every later spec stands on:
 
 1. A Cargo workspace with one crate per concern, arranged as a hexagonal architecture. The three Ports (clock, filesystem, proxy transport) are declared in a Domain_Core crate and implemented by Adapter crates.
-2. Mechanical enforcement of the dependency policy and the architecture rules, through `cargo-deny`, a per-crate allow list, and an `xtask` checker that runs in CI.
+2. Mechanical enforcement of the architecture rules through an `xtask` checker that runs in CI. The dependency policy is held by steering and human review.
 3. The `mitm-logger` binary with its command line, Config_File, structured logging, signal handling, and the CA commands `ca init`, `ca export`, and `ca fingerprint`.
 4. The CA persistence and loading logic of the CA_Provider, written against the Ports so that every failure path can be tested with an in-memory filesystem.
 
@@ -17,7 +17,7 @@ The foundation spec delivers no proxying. It delivers four things that every lat
 | Port style | Traits with `impl Future` returns, used through generics, never `dyn` | No extra dependency, no boxing, in-memory doubles are plain structs. |
 | Where Ports live | New Domain_Core crate `mitm-ports`, with no first-party dependencies | Every Domain_Core crate needs them, and the Adapters must not be reachable from the Domain_Core. |
 | CA_Provider placement | `mitm-ca` is an Adapter that depends on `mitm-ports` and uses the filesystem and clock Ports | Certificate generation is an Adapter concern, and the Ports make its failure paths testable. |
-| Denied crates in tests | Banned in the whole graph, including dev and build dependencies (Requirement 2 criterion 7) | Settled by the user. Conformance oracles are written inside the Workspace or taken from RFC test vectors. |
+| Denied crates in tests | Denied in the whole graph, including dev and build dependencies (Requirement 2 criterion 1), by steering and review | Settled by the user. Conformance oracles are written inside the Workspace or taken from RFC test vectors. |
 | Non-goals | Stated in Requirement 8 | Settled by the user. |
 | No-replace publish | `link(2)` of the temporary file to the final name, then unlink of the temporary file | `hard_link` fails with `AlreadyExists` instead of replacing, on Linux and macOS, with no extra crate. |
 | Config format | TOML, with unknown keys rejected | Rust-native, and a typo in a key fails at startup as Requirement 5 criterion 3 requires. |
@@ -28,7 +28,7 @@ The foundation spec delivers no proxying. It delivers four things that every lat
 
 ### Assumptions
 
-- `sha2` and `pem` are certificate helpers in the sense of Requirement 2 criterion 3, and are listed in the allow list of `mitm-ca` only.
+- `sha2` and `pem` are certificate helpers in the sense of Requirement 2 criterion 3, and are used by `mitm-ca` only.
 - A user configuration directory is `$XDG_CONFIG_HOME/mitm-logger`, or `$HOME/.config/mitm-logger` when `XDG_CONFIG_HOME` is unset or empty, on both Linux and macOS.
 - `ca export` to a file overwrites an existing output file. The certificate is public, and the requirement does not ask for a refusal.
 - Foundation declares the settings `ca.path`, `log.level`, and `log.format`. The spool and relay specs add their settings (spool path, listen addresses) under Requirement 5 criterion 2.
@@ -98,8 +98,6 @@ flowchart TD
 Cargo.toml                 workspace, shared package table, shared dependency table
 Cargo.lock                 resolved versions, kept in the repository for the binary
 rustfmt.toml               edition = "2024"
-deny.toml                  cargo-deny configuration with the Denied_Crate ban list
-policy/allowed-deps.toml   per-crate allow list of direct dependencies
 .cargo/config.toml         alias: xtask = "run --package xtask --"
 .github/workflows/         ci.yml, release.yml
 crates/
@@ -293,7 +291,7 @@ The checks run in this order, and the first failure is the one reported:
 
 ### mitm-intercept
 
-An empty library that carries the Interceptor's place in the graph and its allow list entry. The relay spec implements `ProxyTransport` here with `tokio::net` and builds the connection pipeline.
+An empty library that carries the Interceptor's place in the graph. The relay spec implements `ProxyTransport` here with `tokio::net` and builds the connection pipeline.
 
 ### mitm-logger binary
 
@@ -368,7 +366,7 @@ The exit statuses are the constants `EXIT_SUCCESS` (0), `EXIT_FAILURE` (1), and 
 
 ### xtask
 
-`cargo xtask check` loads `cargo metadata` and `policy/allowed-deps.toml` into a `Context { root, metadata, allow }`, runs every check, and prints each `Violation { file, rule, message }` to standard error as the file, the rule name, and the message. It prints `xtask check: ok` and exits 0 when there is none, and exits 1 when any rule fails. A usage error, a `cargo metadata` failure, or an unreadable allow list exits 2. The alias `cargo xtask` comes from `.cargo/config.toml`.
+`cargo xtask check` loads `cargo metadata` into a `Context { root, metadata }`, runs every check, and prints each `Violation { file, rule, message }` to standard error as the file, the rule name, and the message. It prints `xtask check: ok` and exits 0 when there is none, and exits 1 when any rule fails. A usage error, a `cargo metadata` failure, exits 2. The alias `cargo xtask` comes from `.cargo/config.toml`.
 
 | Module | Rule names | Check | Requirement |
 |---|---|---|---|
@@ -382,79 +380,26 @@ The exit statuses are the constants `EXIT_SUCCESS` (0), `EXIT_FAILURE` (1), and 
 | `graph` | `record-dependencies`, `spool-capture-edge` | `mitm-record` depends on `bytes` only, and neither of `mitm-spool` and `mitm-capture` reaches the other | 1.16 |
 | `scan` | `domain-source-scan` | The `src/` of each Domain_Core crate uses none of `std::fs`, `tokio::fs`, `tokio::net`, `SystemTime::now`, `Instant::now`, `tokio::time`, or `std::thread::sleep` outside `#[cfg(test)]` | 1.5 |
 | `scan` | `instant-now-only-in-clock` | The `src/` of every other Workspace crate except `mitm-clock`, including `xtask`, does not use `Instant::now` | 1.17 |
-| `allow_check` | `allow-list` | The direct dependencies of each crate are a subset of its entry in `policy/allowed-deps.toml`, with normal and build dependencies checked against `dependencies` and development dependencies against `dev-dependencies` | 2.3, 2.4, 2.5 |
-| `policy` | `deny-consistency` | `deny.toml` bans exactly the crates named in backticks on the Denied_Crate line of `glossary.md` | 2.2 |
 | `policy` | `gitignore` | `target/` and `tmp/` are ignored, by `git check-ignore -q` | 1.11 |
 
 `DOMAIN_CRATES`, `ADAPTER_CRATES`, and `BINARY_CRATE` in `graph.rs`, `WIRE_CRATES` and `EXPECTED_CRATES` in `manifest.rs`, and `DOMAIN_FORBIDDEN` in `scan.rs` hold the crate and pattern lists. The source scan masks comments, string literals, and character literals before it matches, and blanks every item that follows `#[cfg(test)]`, so a pattern in a comment or test module is not reported. `mitm-record` and `mitm-ports` count as Domain_Core crates for the layering and scan checks.
 
-The allow list check is a pure function, `check_allow_list(manifests: &[CrateDeps], allow: &AllowList) -> Vec<Violation>`, so it can be tested on generated inputs without running `cargo`. `CrateDeps { name, manifest, dependencies, dev_dependencies }` holds the direct dependencies of one member as sets of package names, and `crate_deps` builds it from `cargo metadata`. An `AllowEntry` has the keys `dependencies` and `dev-dependencies`, both optional, and unknown keys are rejected. A crate without an entry, or without the matching key, may depend on nothing of that kind. The graph, scan, manifest, and policy checks are likewise pure functions over parsed input with a thin function that reads the workspace, so each has unit tests on small inputs and a test against the real workspace. `mitm-spool` has no YAML crate in its allow list, which enforces Requirement 2 criterion 5. No YAML crate is allowed in any Workspace crate's non-test dependencies, because no foundation crate needs one.
+The graph, scan, manifest, and policy checks are pure functions over parsed input with a thin function that reads the workspace, so each has unit tests on small inputs and a test against the real workspace. No foundation crate needs a YAML crate, and Requirement 2 criterion 5 is held by steering and review.
 
-### Dependency policy files
+### Dependency policy
 
-`deny.toml`:
-
-```toml
-[graph]
-all-features = true
-
-[bans]
-multiple-versions = "allow"
-deny = [
-    { crate = "h2" },
-    { crate = "hyper" },
-    { crate = "httparse" },
-    { crate = "hpack" },
-    { crate = "loona-hpack" },
-    { crate = "tungstenite" },
-    { crate = "tokio-tungstenite" },
-    { crate = "fastwebsockets" },
-    { crate = "hudsucker" },
-    { crate = "http-mitm-proxy" },
-]
-```
-
-`cargo-deny` includes development and build dependencies unless `exclude-dev` is set. The file never sets it, which implements Requirement 2 criterion 7. The ban list is extended whenever a new library that provides HTTP, HPACK, WebSocket, or MITM proxy functionality is identified. The glossary line and `deny.toml` change in the same commit, and `xtask` fails when they differ.
-
-`policy/allowed-deps.toml`:
-
-```toml
-[mitm-http1]
-dependencies = ["bytes"]
-dev-dependencies = ["proptest"]
-
-[mitm-record]
-dependencies = ["bytes"]
-
-[mitm-ca]
-dependencies = ["mitm-ports", "rcgen", "x509-parser", "pem", "sha2", "time"]
-dev-dependencies = ["mitm-testkit", "proptest", "tokio"]
-
-[mitm-logger]
-dependencies = [
-    "mitm-ca", "mitm-fs", "mitm-clock", "mitm-ports",
-    "tokio", "tokio-util", "clap", "serde", "toml", "tracing", "tracing-subscriber",
-]
-dev-dependencies = ["proptest", "sha2", "tempfile"]
-
-[xtask]
-dependencies = ["cargo_metadata", "serde", "serde_json", "toml"]
-dev-dependencies = ["proptest", "tempfile"]
-```
-
-Entries for the other crates follow the same shape. The Wire_Crates list `bytes` and, in development, `proptest`. `mitm-ports`, `mitm-fs`, `mitm-clock`, and `mitm-testkit` list `tokio`, and every other crate that uses a Port lists `mitm-ports`. `serde_json` in the `xtask` entry is allowed but not yet used. A dependency that is absent from the list fails `xtask check` and therefore CI (Requirement 2 criterion 4).
+No file or tool enforces the dependency policy. `practices/code-quality/dependency-policy.md` states the Denied_Crate rule, the permitted purposes of Requirement 2 criterion 3, and the review expectations: a reviewer checks `cargo tree` when a dependency is added, dev and build dependencies count, and an unsure author or agent asks the user. The Denied_Crate line of `glossary.md` and the list in `project/crate-map.md` change in the same commit.
 
 ### CI and release
 
-`ci.yml` runs on every push and pull request, with read-only repository permissions, on a matrix of four runners with `fail-fast` off: `ubuntu-24.04` (Linux x86_64), `ubuntu-24.04-arm` (Linux aarch64), `macos-15-intel` (macOS x86_64), and `macos-15` (macOS aarch64). Each job installs the stable Rust toolchain with `rustfmt` and `clippy`, restores a `Swatinem/rust-cache` cache, and installs `cargo-deny` with `taiki-e/install-action`. It then runs:
+`ci.yml` runs on every push and pull request, with read-only repository permissions, on a matrix of four runners with `fail-fast` off: `ubuntu-24.04` (Linux x86_64), `ubuntu-24.04-arm` (Linux aarch64), `macos-15-intel` (macOS x86_64), and `macos-15` (macOS aarch64). Each job installs the stable Rust toolchain with `rustfmt` and `clippy`, and restores a `Swatinem/rust-cache` cache. It then runs:
 
 1. `cargo fmt --check`
 2. `cargo clippy --workspace --all-targets -- -D warnings`
 3. `cargo build --workspace`
 4. `cargo test --workspace`
-5. `cargo deny check bans`
-6. `cargo xtask check`
-7. A release build of `mitm-logger`, followed by a link check that lists the binary's shared libraries (`ldd` on Linux, `otool -L` on macOS) and fails on any library outside the operating system's C runtime and system libraries (Requirement 1 criterion 9). On Linux the allowed names are the vDSO, the dynamic loader, `libc`, `libm`, `libdl`, `libpthread`, `librt`, `libutil`, and `libgcc_s`. On macOS the allowed paths are under `/usr/lib/` and `/System/Library/`. A statically linked binary passes. The check is an inline `awk` script in each workflow.
+5. `cargo xtask check`
+6. A release build of `mitm-logger`, followed by a link check that lists the binary's shared libraries (`ldd` on Linux, `otool -L` on macOS) and fails on any library outside the operating system's C runtime and system libraries (Requirement 1 criterion 9). On Linux the allowed names are the vDSO, the dynamic loader, `libc`, `libm`, `libdl`, `libpthread`, `librt`, `libutil`, and `libgcc_s`. On macOS the allowed paths are under `/usr/lib/` and `/System/Library/`. A statically linked binary passes. The check is an inline `awk` script in each workflow.
 
 `release.yml` runs on a tag of the form `vMAJOR.MINOR.PATCH`, with an optional pre-release suffix. Each of four matrix jobs (the same runners as `ci.yml`, with `fail-fast` on) checks that the tag equals the version of `mitm-logger` from `cargo pkgid`, builds with `cargo build --release --locked --package mitm-logger`, runs the same link check, runs `mitm-logger --help` as a smoke test, copies the executable to `mitm-logger-<tag>-<target>` where `<target>` is `linux-x86_64`, `linux-aarch64`, `macos-x86_64`, or `macos-aarch64`, and uploads it as an artifact. A final `release` job with `contents: write` downloads the four artifacts and attaches them to a GitHub release with `softprops/action-gh-release`, which generates the release notes and marks a tag with a suffix as a pre-release (Requirement 1 criteria 8 and 15). The tag check enforces that a version is bumped before release. No workflow runs `cargo publish`, and `publish = false` prevents it (Requirement 1 criterion 12).
 
@@ -517,13 +462,13 @@ Error messages never include the CA key bytes. A `CaError` carries paths, modes,
 
 ### Approach
 
-- **Property-based tests** use `proptest`. Properties 5, 7, 9, and 10 use the default of 256 cases, and Property 1 sets 256 explicitly. The tests that generate a key or sign a certificate in every case set a lower count to keep the suite fast: 128 cases for Property 6, 64 for Properties 4 and 11, and 32 for Properties 2, 3, and 8. Each property test names its property, in a `Feature: mitm-logger-foundation, Property N: <title>` comment (Property 1) or in the module documentation (`Property N: <title>`, the others). They run against `MemFs` and `FakeClock`, so they open no socket, create no file, and read no clock (Requirement 1 criterion 7).
+- **Property-based tests** use `proptest`. Properties 5, 7, 9, and 10 use the default of 256 cases. The tests that generate a key or sign a certificate in every case set a lower count to keep the suite fast: 128 cases for Property 6, 64 for Properties 4 and 11, and 32 for Properties 2, 3, and 8. Each property test names its property, in a `Feature: mitm-logger-foundation, Property N: <title>` comment or in the module documentation (`Property N: <title>`). They run against `MemFs` and `FakeClock`, so they open no socket, create no file, and read no clock (Requirement 1 criterion 7).
 - **Example tests** cover structure, `--help` output, and single scenarios.
 - **Integration tests** run the compiled binary with `std::process::Command` against a `tempfile` directory, and check files, permissions, standard output, standard error, and exit status (Requirement 7 criterion 1).
 - **Signal test** starts `mitm-logger run`, sends SIGTERM and SIGINT in separate runs, and checks exit status 0.
 - **Fuzzing and conformance** targets belong to the wire specs. The foundation adds the `cargo-fuzz` convention to the Testing_Steering without adding a target.
-- **CI checks** (`cargo deny`, `xtask`, the link check) cover the structural criteria.
-- **UI, IaC, and pure configuration** criteria, such as the crate list and `deny.toml` contents, use example tests and `xtask` checks, not property tests.
+- **CI checks** (`xtask`, the link check) cover the structural criteria.
+- **UI, IaC, and pure configuration** criteria, such as the crate list, use example tests and `xtask` checks, not property tests.
 
 ### Requirements coverage
 
@@ -533,9 +478,7 @@ Error messages never include the CA key bytes. A `CaError` carries paths, modes,
 | 1.7 | `MemFs`, `FakeClock`, and `MemTransport` smoke tests, plus all property tests |
 | 1.8, 1.9, 1.10 | CI matrix and link check |
 | 1.4, 1.15, 2.6 | Review and `release.yml`. No automated test. |
-| 2.1, 2.2, 2.7 | `cargo deny check bans`, plus the `xtask` consistency check |
-| 2.3, 2.5 | Allow list check |
-| 2.4 | Property 1 |
+| 2.1, 2.3, 2.5, 2.6 | Dependency steering and review. No automated test. |
 | 3.1 | Property 2 |
 | 3.2 | Example test of modes and call order on `MemFs`, plus the integration test of permissions |
 | 3.3 | Property 3 |
@@ -562,7 +505,6 @@ Error messages never include the CA key bytes. A `CaError` carries paths, modes,
 
 | Test | File |
 |---|---|
-| Property 1 | `xtask/src/allow_check_props.rs` |
 | Properties 2 to 6 | `crates/mitm-ca/tests/prop_generated_ca.rs`, `prop_loading.rs`, `prop_unusable.rs`, `prop_key_permissions.rs`, `prop_init_failures.rs` |
 | Properties 7 and 8 | `crates/mitm-ca/tests/fingerprint_props.rs`, `prop_pem_export.rs` |
 | Properties 9 and 10 | `crates/mitm-logger/src/config_props_precedence.rs`, `config_props_invalid.rs` |
@@ -585,21 +527,19 @@ Requirement 6 criteria 1 and 2 require steering that records these conventions. 
 | Document | Category | Content |
 |---|---|---|
 | Hexagonal Ports and Adapters in a Rust workspace | `practices/` | Port traits with `impl Future`, generics instead of `dyn`, composition root in the binary, the `xtask` scan. |
-| Dependency policy with `cargo-deny` and allow lists | `practices/` | Ban list in `deny.toml`, per-crate allow list, dev dependencies included. |
+| Dependency policy: what to allow and what to deny | `practices/` | Denied_Crate rule, permitted purposes, `cargo tree` review, dev dependencies included. |
 | Workspace crate naming and publishing | `practices/` | `publish = false`, path dependencies, name collision rule. |
 | Testing with in-memory Port doubles and failure injection | `practices/` | `MemFs`, `FakeClock`, `fail_on(op, nth)`, `proptest` conventions. |
-| MITM Logger crate map and Denied_Crate list | `project/` | The crate table, Domain_Core and Adapter membership, the ban list. |
+| MITM Logger crate map and Denied_Crate list | `project/` | The crate table, Domain_Core and Adapter membership, the Denied_Crate list. |
 | MITM Logger CA and configuration conventions | `project/` | CA file layout, flag over file over default, exit statuses. |
 
 ## Correctness Properties
 
 *A property is a characteristic that holds for all valid inputs. Each property below is checked by a `proptest` test. The case count of each is in the Testing Strategy.*
 
-### Property 1: Allow list checker reports exactly the unlisted dependencies
+### Property 1: Withdrawn
 
-*For any* set of crate manifests and any allow list, `check_allow_list` returns a violation for a direct dependency if and only if that dependency is absent from the allow list entry of its crate, and returns no violation when every direct dependency is listed.
-
-**Validates: Requirements 2.4**
+The allow list checker is removed, so this property no longer exists. The other properties keep their numbers.
 
 ### Property 2: A generated CA is a valid, persisted, self-consistent CA
 

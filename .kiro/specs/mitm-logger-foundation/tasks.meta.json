@@ -1100,6 +1100,61 @@
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797655435130
       }
+    ],
+    "A1.1 Delete `deny.toml` and `policy/allowed-deps.toml`, and remove the `cargo-deny` install and `cargo deny check bans` steps from `.github/workflows/ci.yml`": [
+      {
+        "executionId": "76bf8b1a-de21-4f1a-9c51-6ca1a121bd8f",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797656763808
+      },
+      {
+        "executionId": "76bf8b1a-de21-4f1a-9c51-6ca1a121bd8f",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797656780535
+      }
+    ],
+    "A1.2 Remove the allow list and deny-consistency checks from `xtask` (`allow.rs`, `allow_check.rs`, `allow_check_props.rs`, the deny and glossary comparison in `policy.rs`, and the `Context` allow list), keeping layering, source scan, manifest, and gitignore checks; update its tests and docs comments": [
+      {
+        "executionId": "76bf8b1a-de21-4f1a-9c51-6ca1a121bd8f",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797656786399
+      },
+      {
+        "executionId": "76bf8b1a-de21-4f1a-9c51-6ca1a121bd8f",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797656828530
+      }
+    ],
+    "A1.3 Rewrite `practices/code-quality/dependency-policy.md` as steering for what to allow and what to deny (Denied_Crate list, permitted purposes of Requirement 2 criterion 3, review expectations), and remove allow-list and `cargo deny` references from `project/crate-map.md`, the glossary, and `design.md`": [
+      {
+        "executionId": "76bf8b1a-de21-4f1a-9c51-6ca1a121bd8f",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797656836769
+      },
+      {
+        "executionId": "76bf8b1a-de21-4f1a-9c51-6ca1a121bd8f",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797656905313
+      }
+    ],
+    "A1.4 Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`": [
+      {
+        "executionId": "76bf8b1a-de21-4f1a-9c51-6ca1a121bd8f",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797656911437
+      },
+      {
+        "executionId": "76bf8b1a-de21-4f1a-9c51-6ca1a121bd8f",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797656977482
+      }
+    ],
+    "A1. Remove `cargo-deny` and the dependency allow list": [
+      {
+        "executionId": "76bf8b1a-de21-4f1a-9c51-6ca1a121bd8f",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797656977499
+      }
     ]
   }
 }

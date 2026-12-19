@@ -363,6 +363,17 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
 - [x] 14. Final checkpoint
   - Ensure every test passes, and ask the user if questions arise.
 
+## Amendments
+
+- [x] A1. Remove `cargo-deny` and the dependency allow list
+  - [x] A1.1 Delete `deny.toml` and `policy/allowed-deps.toml`, and remove the `cargo-deny` install and `cargo deny check bans` steps from `.github/workflows/ci.yml`
+    - _Amends Requirement 2 criteria 2, 4, and 7 (withdrawn)_
+  - [x] A1.2 Remove the allow list and deny-consistency checks from `xtask` (`allow.rs`, `allow_check.rs`, `allow_check_props.rs`, the deny and glossary comparison in `policy.rs`, and the `Context` allow list), keeping layering, source scan, manifest, and gitignore checks; update its tests and docs comments
+    - _Amends Requirement 2 criteria 2 and 4 (withdrawn)_
+  - [x] A1.3 Rewrite `practices/code-quality/dependency-policy.md` as steering for what to allow and what to deny (Denied_Crate list, permitted purposes of Requirement 2 criterion 3, review expectations), and remove allow-list and `cargo deny` references from `project/crate-map.md`, the glossary, and `design.md`
+    - _Amends Requirement 2 criteria 1, 3, and 6 (now upheld by steering and review)_
+  - [x] A1.4 Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`
+
 ## Notes
 
 - Tasks within one wave of the dependency graph below do not depend on each other. Execute waves in order.
