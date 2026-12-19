@@ -71,7 +71,7 @@ CI also checks that the release executable loads only the operating system's C r
 
 ## Toolchain
 
-The Workspace uses Rust edition 2024 and declares `rust-version = "1.97"` in [Cargo.toml](Cargo.toml), which is the stable release at the time of writing. CI installs the current stable toolchain with `rustfmt` and `clippy`, so the declared minimum is the toolchain CI uses.
+The Workspace uses Rust edition 2024 and declares `rust-version = "1.100"` in [Cargo.toml](Cargo.toml), which is the stable release at the time of writing. CI installs the current stable toolchain with `rustfmt` and `clippy`, so the declared minimum is the toolchain CI uses.
 
 ## Build and test
 

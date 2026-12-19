@@ -395,8 +395,8 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
   - [x] A4.2 Sync the foundation `design.md` steering table and coverage table, and check the README and `spec-execution.md` for statements that contradict criterion 13
 
 - [x] A5. Raise the minimum supported Rust version to the current stable release
-  - [x] A5.1 Set `rust-version = "1.97"` in the root `Cargo.toml` and `fuzz/Cargo.toml`, and update the README, the foundation `design.md`, and `workspace-crates.md`; confirm build, clippy, tests, and `cargo xtask check` pass; collapse the `if` chains that the newer clippy flags into let chains
-    - Reason: the spool design uses `std::fs::File::try_lock` (stable since Rust 1.89), and there is no need to hold the older minimum
+  - [x] A5.1 Set `rust-version = "1.100"` in the root `Cargo.toml` and `fuzz/Cargo.toml`, and update the README, the foundation `design.md`, and `workspace-crates.md`; confirm build, clippy, tests, and `cargo xtask check` pass; collapse the `if` chains that the newer clippy flags into let chains, replace `chunks_exact(2)` with `as_chunks`, and remove the workspace entries and manifest dependencies that no code uses yet, because the stable cargo's unused dependency lints apply at this version and fail `clippy -D warnings`
+    - Reason: stable is Rust 1.100.1 and CI installs it; the spool design uses `std::fs::File::try_lock` (stable since Rust 1.89), and there is no need to hold the older minimum
     - _Requirements: 1.2_
 
 ## Notes

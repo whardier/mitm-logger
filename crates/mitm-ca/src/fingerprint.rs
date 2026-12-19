@@ -76,7 +76,8 @@ impl FromStr for CaFingerprint {
             return Err(ParseFingerprintError::Length { found: bytes.len() });
         }
         let mut out = [0u8; FINGERPRINT_BYTES];
-        for (slot, (pair_index, pair)) in out.iter_mut().zip(bytes.chunks_exact(2).enumerate()) {
+        let (pairs, _) = bytes.as_chunks::<2>();
+        for (slot, (pair_index, pair)) in out.iter_mut().zip(pairs.iter().enumerate()) {
             let high = hex_value(pair[0]).ok_or(ParseFingerprintError::InvalidCharacter {
                 index: pair_index * 2,
             })?;

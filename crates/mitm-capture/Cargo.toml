@@ -6,11 +6,3 @@ rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
 repository.workspace = true
-
-[dependencies]
-mitm-ports.workspace = true
-mitm-record.workspace = true
-mitm-http1.workspace = true
-mitm-http2.workspace = true
-mitm-ws.workspace = true
-mitm-sse.workspace = true

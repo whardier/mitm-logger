@@ -22,7 +22,7 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.97"
+rust-version = "1.100"
 # No Workspace crate is ever published to crates.io. Every member inherits this.
 publish = false
 license = "MIT"
@@ -33,19 +33,10 @@ repository = "https://github.com/whardier/mitm-logger"
 [workspace.dependencies]
 # First-party crates, always by path.
 mitm-ca = { path = "crates/mitm-ca" }
-mitm-capture = { path = "crates/mitm-capture" }
 mitm-clock = { path = "crates/mitm-clock" }
 mitm-fs = { path = "crates/mitm-fs" }
-mitm-http1 = { path = "crates/mitm-http1" }
-mitm-http2 = { path = "crates/mitm-http2" }
-mitm-intercept = { path = "crates/mitm-intercept" }
-mitm-policy = { path = "crates/mitm-policy" }
 mitm-ports = { path = "crates/mitm-ports" }
-mitm-record = { path = "crates/mitm-record" }
-mitm-spool = { path = "crates/mitm-spool" }
-mitm-sse = { path = "crates/mitm-sse" }
 mitm-testkit = { path = "crates/mitm-testkit" }
-mitm-ws = { path = "crates/mitm-ws" }
 
 # Async runtime. No default features and no feature list here: Domain_Core crates enable
 # only io-util, sync, rt, and macros, and only Adapters enable net, fs, and time.
