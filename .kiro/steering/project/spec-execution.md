@@ -20,7 +20,7 @@ This file is loaded whenever a file under `.kiro/specs/` is read or written. It 
 Last updated: 2026-12-19
 
 - foundation: requirements drafted. design.md complete and synced to the code as built. tasks.md complete. All 65 tasks are checked and the CI commands pass; the spec is complete.
-- wire-http1: requirements drafted. design.md not started. tasks.md not started.
+- wire-http1: requirements drafted. design.md complete. tasks.md not started.
 - relay: requirements drafted. design.md not started. tasks.md not started.
 - spool: requirements drafted. design.md not started. tasks.md not started.
 - http-capture: requirements drafted. design.md not started. tasks.md not started.
@@ -29,7 +29,6 @@ Last updated: 2026-12-19
 
 Open decisions that block a phase:
 
-- How strict a Passive_Parser is when an endpoint would tolerate the input. Blocks wire-http1 design.md.
 - Whether pushed-exchange records, the h2c upgrade, and WebSocket gzip/zlib decoding stay in scope. Blocks the design.md of http2 and ws-sse only.
 
 Remove a decision from this list when it is made, and record the decision in the requirements.md it affects.
