@@ -382,6 +382,13 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - _Requirements: 6.10, 6.11_
   - [x] A2.3 Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`, and check the README examples by running them
 
+- [ ] A3. Trunk-based development and pull requests
+  - [x] A3.1 Add `.kiro/steering/practices/workflows/trunk-based-development.md` (principle, rules, before and after examples): short-lived branches from `main` with a naming scheme, no direct pushes to `main`, one pull request per task or small group of tasks, conventional commit pull request titles, squash merge, CI green before merge, the README and steering and spec-status checklist in every pull request, pull requests opened with `gh` only after the user agrees, and the repository settings the user applies by hand (branch protection, required checks, squash only); link it from `spec-execution.md`
+    - _Requirements: 6.12_
+  - [x] A3.2 Add `.github/pull_request_template.md` with that checklist, make `ci.yml` run on pull requests and on pushes to `main` only, and note in `README.md` that the macOS trust steps are untested and that no Docker image is provided yet
+    - _Requirements: 6.10, 6.12_
+  - [-] A3.3 Prove the workflow: create a branch with these changes, push it, open a pull request with `gh`, and confirm the CI checks run on it; report the result and the settings the user must apply
+
 ## Notes
 
 - Tasks within one wave of the dependency graph below do not depend on each other. Execute waves in order.

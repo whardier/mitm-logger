@@ -58,7 +58,7 @@ Planned, not built:
 
 ## Supported targets
 
-CI builds, tests, and checks the executable on these targets ([ci.yml](.github/workflows/ci.yml)), and the release workflow builds one executable per target:
+CI builds, tests, and checks the executable on these targets ([ci.yml](.github/workflows/ci.yml)), on every pull request that targets `main` and on every push to `main`, and the release workflow builds one executable per target:
 
 | Operating system | x86_64 | aarch64 |
 |---|---|---|
@@ -185,6 +185,8 @@ sudo update-ca-trust
 
 Some applications, such as Firefox and Java, keep their own trust store and need the certificate imported there.
 
+The macOS trust steps are untested: CI builds on macOS but does not run them. Running the proxy in Docker on macOS is a likely route. No Docker image or Dockerfile is provided yet. One is planned, and no spec covers it yet.
+
 ## Exit statuses
 
 | Status | Meaning |
@@ -229,6 +231,10 @@ The rules live in the steering documents. This README does not copy them.
 - Terms: [glossary.md](.kiro/steering/project/glossary.md).
 - Spec order and gates: [spec-execution.md](.kiro/steering/project/spec-execution.md).
 - Keeping this README current: [readme-upkeep.md](.kiro/steering/project/readme-upkeep.md).
+
+## Contributing
+
+`main` is the trunk and changes only through squash-merged pull requests whose CI checks are green. Work on a short-lived branch named `<type>/<slug>` (`feat`, `fix`, `docs`, or `chore`) from an up-to-date `main`, rebase it when `main` moves, and write the pull request title in conventional commit form. The pull request template carries the checklist. The rules, including the repository settings the maintainer applies by hand, are in [trunk-based-development.md](.kiro/steering/practices/workflows/trunk-based-development.md).
 
 ## License
 
