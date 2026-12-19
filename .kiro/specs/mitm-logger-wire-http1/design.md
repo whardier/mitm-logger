@@ -532,7 +532,7 @@ For a response head:
 1. A status of 100 to 199 other than 101 emits `Interim` with the pending ordinal, and does not advance the ordinal. It needs no request information, so it never waits.
 2. A final response emits `ResponseHead`, then needs `RequestInfo` for its ordinal. When it is not yet known, set `Gate::RequestHead(n)` on `ServerToClient`, and defer the rest of the input. When the request direction is closed and has no request `n`, emit `Anomaly(ResponseWithoutRequest)` and continue as if the method were `Other`.
 3. Status 101 and CONNECT with a 2xx status need the request complete as well. When `end_offset` is not set, set `Gate::RequestEnd(n)`.
-4. A 101 emits `Upgrade` (with `Anomaly(UnsolicitedUpgrade)` first when the request had no Upgrade header). A CONNECT 2xx emits `Tunnel`. Both set `Switched` on both directions, drop every deferred byte, and clear every gate.
+4. A 101 emits `Upgrade` (with `Anomaly(UnsolicitedUpgrade)` first when the request had no Upgrade header). A CONNECT 2xx emits `Tunnel`. Before either event, and after `UnsolicitedUpgrade`, the parser runs "Body framing" on the response and emits its anomalies (for example `ConflictingFramingHeaders`). The framing is certain (`None`) for both, so this step never produces an `Error`. Both events set `Switched` on both directions, drop every deferred byte, and clear every gate.
 5. Any other final response chooses its framing under "Body framing" below, pops the `RequestInfo`, emits `BodyStart`, and advances the ordinal. A non-2xx response to CONNECT and a response to an Upgrade request that is not 101 are ordinary responses: the request's special treatment applies only to a 2xx or 101 status.
 6. Either `RequestInfo` popped in step 2 or 5 carries `end_offset: None` only when the request body is still open on a pipelined connection; that case cannot occur because a server's final response to request `n` implies, on a byte-exact single connection, nothing about request `n + 1`, so the response simply keeps the `Gate::RequestHead` condition unmet until the request direction supplies it. The gate mechanism, not an assumption about ordering, is what makes this safe.
 
@@ -541,7 +541,7 @@ For a response head:
 `choose_framing(message, head, request)` returns `BodyFraming` or an error, following RFC 9112 section 6.3 in this order:
 
 1. A response to a HEAD request, a 1xx response, a 204, or a 304: `None`. Framing headers present are checked under "Framing header validation" and may produce an anomaly but never change this outcome.
-2. A 2xx response to CONNECT: `None` (the tunnel event follows instead of a body).
+2. A 2xx response to CONNECT: `None` (the tunnel event follows instead of a body). Like a 101, it is still passed through this decision, and its framing anomalies are reported before `Upgrade` or `Tunnel`.
 3. Transfer-Encoding is present:
    - On an HTTP/1.0 message: `AmbiguousFramingField` (Requirement 2 criterion 13 treats HTTP/1.0 chunking as a framing-relevant deviation, so it is an error, not an anomaly, because guessing the length wrong desyncs the stream).
    - Ending in `chunked` (case-insensitively, exactly the token `chunked` as the last coding): `Chunked`. A Content-Length present at the same time is `ContentLengthWithChunked` (Requirement 2 criterion 9) when the message can have a body, else `ConflictingFramingHeaders` (Requirement 1 criterion 11).

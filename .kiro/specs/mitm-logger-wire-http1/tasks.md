@@ -221,43 +221,43 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Fixed examples of a request, a response, a chunk, and a Trailer block
     - _Requirements: 1.9_
 
-- [~] 7. Checkpoint - core parser builds and passes the CI commands
+- [x] 7. Checkpoint - core parser builds and passes the CI commands
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 8. Build the shared test support
-  - [~] 8.1 Write `crates/mitm-http1/tests/support/mod.rs`
+- [x] 8. Build the shared test support
+  - [x] 8.1 Write `crates/mitm-http1/tests/support/mod.rs`
     - A structured `Message` model (head, fields, body or chunk list, trailers) and a wire writer with options for line ending, folding, and each injectable deviation
     - Expected-event computation from a `Message` directly, so no second parser is the oracle
     - `proptest` strategies that build only valid shapes (valid token names, valid values, valid chunk sizes and payloads) and never filter arbitrary strings
     - A runner that feeds one `Parser` from a split plan and from an interleaving plan, and `canonical(events)` that merges consecutive `BodyData` events of one message
     - _Requirements: 1.1, 1.9, 1.10, 3.1_
-  - [~] 8.2 Write unit tests for `canonical` and the wire writer in `support/mod.rs`
+  - [x] 8.2 Write unit tests for `canonical` and the wire writer in `support/mod.rs`
     - Fixed examples, run before any property uses them, as the design requires
     - _Requirements: 3.1_
 
 - [ ] 9. Write the correctness property tests
-  - [~] 9.1 Write property test for split invariance
+  - [x] 9.1 Write property test for split invariance
     - **Property 1: Split invariance**
     - File `tests/prop_split_invariance.rs`, 256 cases, doc comment `Feature: mitm-logger-wire-http1, Property 1: Split invariance`
     - **Validates: Requirements 1.1, 3.1**
-  - [~] 9.2 Write property test for interleaving invariance
+  - [x] 9.2 Write property test for interleaving invariance
     - **Property 2: Interleaving invariance**
     - File `tests/prop_interleaving.rs`, 256 cases, including request and response heads that need deferral
     - **Validates: Requirements 1.10, 3.1**
-  - [~] 9.3 Write property test for pipelined pairing
+  - [x] 9.3 Write property test for pipelined pairing
     - **Property 3: Pipelined responses pair with their requests in order**
     - File `tests/prop_pairing.rs`, including `Upgrade` and `Tunnel` ordinals
     - **Validates: Requirements 2.5**
-  - [~] 9.4 Write property test for round-trip reconstruction
+  - [x] 9.4 Write property test for round-trip reconstruction
     - **Property 4: Round-trip reconstruction of message structure**
     - File `tests/prop_roundtrip.rs`, 128 cases, parse, print, reparse, and compare structure without `raw` and offsets
     - **Validates: Requirements 1.9**
-  - [~] 9.5 Write property test for header field capture
+  - [x] 9.5 Write property test for header field capture
     - **Property 5: Header fields are captured in received order, case, and repetition, independent of folding and line-ending style**
     - File `tests/prop_fields.rs`
     - **Validates: Requirements 1.7, 2.1, 2.2, 2.11**
-  - [~] 9.6 Write property test for body length determination
+  - [x] 9.6 Write property test for body length determination
     - **Property 6: Body length is determined per RFC 9112 section 6**
     - File `tests/prop_framing.rs`, against the reference table of RFC 9112 sections 6.1 to 6.3
     - **Validates: Requirements 2.3**
@@ -265,7 +265,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - **Property 7: Chunked bodies are de-framed and Trailer fields are captured**
     - File `tests/prop_framing.rs` (chunked body case)
     - **Validates: Requirements 2.4**
-  - [~] 9.8 Write property test for terminal errors
+  - [x] 9.8 Write property test for terminal errors
     - **Property 8: An error event ends the direction, names the first offending byte, and silences further input**
     - File `tests/prop_never_panics.rs`, with the shared terminal-state assertion helper, and a check that the other direction keeps producing events
     - **Validates: Requirements 1.4, 1.5**
@@ -273,15 +273,15 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - **Property 9: The parser never panics**
     - File `tests/prop_never_panics.rs`, 256 cases over arbitrary bytes, arbitrary splits, both directions, and interspersed `end` calls
     - **Validates: Requirements 1.8**
-  - [~] 9.10 Write property test for anomalies
+  - [x] 9.10 Write property test for anomalies
     - **Property 10: Tolerated deviations are reported as anomalies that preserve the original bytes, and parsing continues**
     - File `tests/prop_anomalies.rs`, 256 cases, parameterized over every injectable `AnomalyKind`
     - **Validates: Requirements 1.11, 2.11, 2.13**
-  - [~] 9.11 Write property test for framing conflicts
+  - [x] 9.11 Write property test for framing conflicts
     - **Property 11: Conflicting Content-Length and Transfer-Encoding on a body-bearing message is a terminal error**
     - File `tests/prop_framing_errors.rs`, with the no-body counterpart that yields `ConflictingFramingHeaders`
     - **Validates: Requirements 2.9, 1.11**
-  - [~] 9.12 Write property test for bounded buffering
+  - [x] 9.12 Write property test for bounded buffering
     - **Property 12: Buffered memory is bounded by undelivered input, not by message size**
     - File `tests/prop_memory.rs`, asserting `buffered_bytes()` during the head and after the body starts
     - **Validates: Requirements 1.6**

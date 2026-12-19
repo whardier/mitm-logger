@@ -1,5 +1,47 @@
 {
-  "pbtResults": {},
+  "pbtResults": {
+    "9.1 Write property test for split invariance": {
+      "status": "passed",
+      "lastRunTimestamp": 1797661941384
+    },
+    "9.2 Write property test for interleaving invariance": {
+      "status": "passed",
+      "lastRunTimestamp": 1797661953681
+    },
+    "9.4 Write property test for round-trip reconstruction": {
+      "status": "passed",
+      "lastRunTimestamp": 1797661976394
+    },
+    "9.5 Write property test for header field capture": {
+      "status": "passed",
+      "lastRunTimestamp": 1797661976546
+    },
+    "9.3 Write property test for pipelined pairing": {
+      "status": "passed",
+      "lastRunTimestamp": 1797661982112
+    },
+    "9.12 Write property test for bounded buffering": {
+      "status": "passed",
+      "lastRunTimestamp": 1797662051337
+    },
+    "9.10 Write property test for anomalies": {
+      "status": "passed",
+      "lastRunTimestamp": 1797662069009
+    },
+    "9.11 Write property test for framing conflicts": {
+      "status": "failed",
+      "failingExample": "connect_2xx_conflict_is_an_anomaly: request `CONNECT example.com:443 HTTP/1.1`, response `HTTP/1.1 200 R` with fields X-Extra: 1, Content-Length: 0, Content-Length: 1 -> events RequestHead, BodyStart(None), BodyEnd, ResponseHead, Tunnel; no Anomaly(ConflictingFramingHeaders) emitted (expected exactly 1).",
+      "lastRunTimestamp": 1797662086615
+    },
+    "9.6 Write property test for body length determination": {
+      "status": "passed",
+      "lastRunTimestamp": 1797662104917
+    },
+    "9.8 Write property test for terminal errors": {
+      "status": "passed",
+      "lastRunTimestamp": 1797662148342
+    }
+  },
   "executionHistory": {
     "1.1 Set up the manifest and the crate root": [
       {
@@ -186,6 +228,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797661210825
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662168472
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662251017
       }
     ],
     "5.4 Implement `end` in `parser.rs`": [
@@ -244,6 +296,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970001
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661382934
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661428169
       }
     ],
     "8.1 Write `crates/mitm-http1/tests/support/mod.rs`": [
@@ -251,6 +313,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970005
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661434797
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661809623
       }
     ],
     "8.2 Write unit tests for `canonical` and the wire writer in `support/mod.rs`": [
@@ -258,6 +330,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970008
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661813383
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661910016
       }
     ],
     "9.1 Write property test for split invariance": [
@@ -265,6 +347,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970012
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661918202
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661993202
       }
     ],
     "9.2 Write property test for interleaving invariance": [
@@ -272,6 +364,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970024
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661921704
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661993997
       }
     ],
     "9.3 Write property test for pipelined pairing": [
@@ -279,6 +381,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970027
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661925160
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661994803
       }
     ],
     "9.4 Write property test for round-trip reconstruction": [
@@ -286,6 +398,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970029
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661928643
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661995873
       }
     ],
     "9.5 Write property test for header field capture": [
@@ -293,6 +415,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970031
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661931643
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661996510
       }
     ],
     "9.6 Write property test for body length determination": [
@@ -300,6 +432,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970033
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662002052
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662165147
       }
     ],
     "9.7 Write property test for chunked bodies and trailers": [
@@ -314,6 +456,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970037
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662005255
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662165910
       }
     ],
     "9.9 Write property test that the parser never panics": [
@@ -328,6 +480,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970041
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662008454
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662166709
       }
     ],
     "9.11 Write property test for framing conflicts": [
@@ -335,6 +497,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970043
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662011660
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662251774
       }
     ],
     "9.12 Write property test for bounded buffering": [
@@ -342,6 +514,16 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797659970046
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662014874
+      },
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797662167835
       }
     ],
     "9.13 Write property test for truncated input": [
@@ -581,6 +763,13 @@
         "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797661377411
+      }
+    ],
+    "8. Build the shared test support": [
+      {
+        "executionId": "8d5e49be-8c0b-4abd-8ebb-8f738ce636ab",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797661910021
       }
     ]
   }

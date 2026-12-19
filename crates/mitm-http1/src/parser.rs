@@ -646,20 +646,38 @@ impl Parser {
         let ordinal = pending.message.ordinal;
         let info = self.take_request(ordinal);
         let response_offset = self.server.offset;
+        let request_method = info.as_ref().map_or(MethodClass::Other, |i| i.method);
+        let request_protocols = match (&kind, &info) {
+            (SwitchKind::Upgrade, Some(info)) => info.upgrade.clone(),
+            _ => Vec::new(),
+        };
+        // A 101 or a 2xx to CONNECT never has a body, so the framing is certain
+        // and `choose_framing` can only report anomalies. They come before the
+        // switch event, after `UnsolicitedUpgrade`.
+        let unsolicited = matches!(kind, SwitchKind::Upgrade) && request_protocols.is_empty();
+        if unsolicited {
+            out.push(Event::Anomaly(Anomaly {
+                direction: Direction::ServerToClient,
+                ordinal,
+                offset: pending.offset,
+                kind: AnomalyKind::UnsolicitedUpgrade,
+            }));
+        }
+        match choose_framing(&FramingInput {
+            message: pending.message,
+            version: pending.version,
+            status: Some(pending.status),
+            request_method,
+            fields: &framing_fields(&pending.fields),
+        }) {
+            Ok(outcome) => out.extend(outcome.anomalies.into_iter().map(Event::Anomaly)),
+            Err(error) => {
+                out.push(Event::Error(error));
+                return Phase::Terminal;
+            }
+        }
         match kind {
             SwitchKind::Upgrade => {
-                let request_protocols = match &info {
-                    Some(info) => info.upgrade.clone(),
-                    None => Vec::new(),
-                };
-                if request_protocols.is_empty() {
-                    out.push(Event::Anomaly(Anomaly {
-                        direction: Direction::ServerToClient,
-                        ordinal,
-                        offset: pending.offset,
-                        kind: AnomalyKind::UnsolicitedUpgrade,
-                    }));
-                }
                 let mut protocols: Vec<Bytes> = pending
                     .fields
                     .iter()
@@ -1489,6 +1507,46 @@ mod tests {
             assert_eq!(parser.state(C), DirectionState::Switched);
             assert_eq!(parser.state(S), DirectionState::Switched);
         }
+    }
+
+    fn framing_anomaly_before_switch(out: &[Event]) {
+        let server = canonical(out, S);
+        assert!(matches!(server.first(), Some(Event::ResponseHead(_))));
+        let anomalies: Vec<&Anomaly> = server
+            .iter()
+            .filter_map(|e| match e {
+                Event::Anomaly(a) => Some(a),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(anomalies.len(), 1);
+        assert_eq!(anomalies[0].kind, AnomalyKind::ConflictingFramingHeaders);
+        assert!(!out.iter().any(|e| matches!(e, Event::Error(_))));
+        let anomaly_at = server.iter().position(|e| matches!(e, Event::Anomaly(_)));
+        let switch_at = server
+            .iter()
+            .position(|e| matches!(e, Event::Tunnel(_) | Event::Upgrade(_)));
+        assert!(anomaly_at < switch_at && switch_at.is_some());
+    }
+
+    #[test]
+    fn connect_2xx_with_conflicting_framing_headers_reports_an_anomaly_first() {
+        let request: &[u8] = b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n";
+        let response: &[u8] =
+            b"HTTP/1.1 200 R\r\nX-Extra: 1\r\nContent-Length: 0\r\nContent-Length: 1\r\n\r\n";
+        for order in [[(C, request), (S, response)], [(S, response), (C, request)]] {
+            let (_, out) = push_all(&order);
+            framing_anomaly_before_switch(&out);
+            assert!(out.iter().any(|e| matches!(e, Event::Tunnel(_))));
+        }
+    }
+
+    #[test]
+    fn switching_101_with_conflicting_framing_headers_reports_an_anomaly_first() {
+        let response: &[u8] = b"HTTP/1.1 101 S\r\nUpgrade: websocket\r\nContent-Length: 0\r\nTransfer-Encoding: chunked\r\n\r\n";
+        let (_, out) = push_all(&[(C, UPGRADE_REQUEST), (S, response)]);
+        framing_anomaly_before_switch(&out);
+        assert!(out.iter().any(|e| matches!(e, Event::Upgrade(_))));
     }
 
     #[test]

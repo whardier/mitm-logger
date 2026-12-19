@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 845d77e4e420bdaccd12d237e428c5ec6d421061af66a8d9d62b9d7c4b1be394 # shrinks to exchange = Exchange { request: Message { version: Http10, start: Request { method: [71, 69, 84], target: [47] }, fields: [], body: Empty, auto_framing: true }, request_opts: WireOptions { fields: [], start_bare_lf: false, end_bare_lf: false, chunk_bare_lf: false, chunk_extension: false, leading_empty_lines: 0, missing_reason: false, repeat_content_length: false }, interims: [], response: Message { version: Http10, start: Response { status: 200, reason: [97] }, fields: [], body: Empty, auto_framing: true }, response_opts: WireOptions { fields: [], start_bare_lf: false, end_bare_lf: false, chunk_bare_lf: false, chunk_extension: false, leading_empty_lines: 0, missing_reason: false, repeat_content_length: false } }, index = 1, client_cuts = [], server_cuts = [], order = [], further = []
