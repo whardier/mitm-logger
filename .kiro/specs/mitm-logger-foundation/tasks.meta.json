@@ -1198,6 +1198,49 @@
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797657738336
       }
+    ],
+    "A3.1 Add `.kiro/steering/practices/workflows/trunk-based-development.md` (principle, rules, before and after examples): short-lived branches from `main` with a naming scheme, no direct pushes to `main`, one pull request per task or small group of tasks, conventional commit pull request titles, squash merge, CI green before merge, the README and steering and spec-status checklist in every pull request, pull requests opened with `gh` only after the user agrees, and the repository settings the user applies by hand (branch protection, required checks, squash only); link it from `spec-execution.md`": [
+      {
+        "executionId": "847efc27-c81f-4fe9-9337-f3e2624c02dd",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797657941232
+      },
+      {
+        "executionId": "847efc27-c81f-4fe9-9337-f3e2624c02dd",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797657982179
+      }
+    ],
+    "A3.2 Add `.github/pull_request_template.md` with that checklist, make `ci.yml` run on pull requests and on pushes to `main` only, and note in `README.md` that the macOS trust steps are untested and that no Docker image is provided yet": [
+      {
+        "executionId": "847efc27-c81f-4fe9-9337-f3e2624c02dd",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797657988355
+      },
+      {
+        "executionId": "847efc27-c81f-4fe9-9337-f3e2624c02dd",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797658021719
+      }
+    ],
+    "A3.3 Prove the workflow: create a branch with these changes, push it, open a pull request with `gh`, and confirm the CI checks run on it; report the result and the settings the user must apply": [
+      {
+        "executionId": "847efc27-c81f-4fe9-9337-f3e2624c02dd",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797658031404
+      },
+      {
+        "executionId": "847efc27-c81f-4fe9-9337-f3e2624c02dd",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797658197263
+      }
+    ],
+    "A3. Trunk-based development and pull requests": [
+      {
+        "executionId": "847efc27-c81f-4fe9-9337-f3e2624c02dd",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797658197267
+      }
     ]
   }
 }

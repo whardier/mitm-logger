@@ -160,3 +160,4 @@ After:  the mismatch is reported; the code is fixed to 3, or the user is asked t
 - [Overview](overview.md) - What MITM Logger is and how its specs are split
 - [Glossary](glossary.md) - Every MITM Logger term
 - [README Upkeep](readme-upkeep.md) - When a task must update `README.md`, and how the README mirrors Current State
+- [Trunk-Based Development](../practices/workflows/trunk-based-development.md) - Branches, pull requests, squash merge, and the checklist that includes spec status
