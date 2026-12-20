@@ -21,7 +21,7 @@ The normative per-kind key tables are in "Element schema, version 1" of `.kiro/s
 1. You MUST write every string as a double-quoted scalar with exactly the escapes of Requirement 5 criterion 4 of the spool spec, every key as a plain lowercase identifier of 1 to 64 characters that is not `y`, `n`, `yes`, `no`, `on`, `off`, `true`, `false`, or `null`, and every other scalar as a plain decimal integer from 0 to 9,007,199,254,740,991 or as `true` or `false`.
 1. You MUST begin every Element with the envelope keys `kind`, `schema_version`, `record_id`, `capture_time`, `session_id`, and `host`, followed by `connection_id` and `sequence` for `ws_*` and `sse_*` kinds, `sequence` for `session_*` kinds, and `exchange` where the Element carries an Exchange_Number. You MUST NOT reuse an envelope key name with another meaning.
 1. You MUST write header fields, Trailers, and HTTP/2 settings as sequences in received order, one item per field, never as a mapping keyed by name.
-1. You MUST write a captured byte string that is not a payload as a string when it is valid UTF-8, and otherwise as `{encoding: "base64", data: ...}`. You MUST write a payload as `{encoding, length, data}` with `utf8` or `base64`, or as `{encoding: "file", length, path}` when it is larger than the Inline_Payload_Limit.
+1. You MUST write a captured byte string that is not a payload, and the `host` envelope value, as a string when it is valid UTF-8, and otherwise as `{encoding: "base64", data: ...}`. You MUST write a payload as `{encoding, length, data}` with `utf8` or `base64`, or as `{encoding: "file", length, path}` when it is larger than the Inline_Payload_Limit.
 1. You MUST omit a key whose value is absent, and MUST NOT write a null. An empty string or empty sequence means the value was present and empty.
 1. You MUST add a new key, or a new kind, to the schema tables of the spool spec's design.md and to the reference Elements here in the same change that writes it, with a reference Element that shows it.
 1. You MUST raise `schema_version` when you remove a key or change a key's type, meaning, or allowed values in a way an existing Consumer would misread. You MUST NOT raise it for a change that only adds an optional key.
@@ -39,7 +39,7 @@ The normative per-kind key tables are in "Element schema, version 1" of `.kiro/s
 <spool>/journal/<YYYYMMDDTHHMMSS.NNNNNNNNNZ>_<pid>.log
 ```
 
-`<kind>` is `http`, `ws`, `sse`, or `session`. `<host-dir>` is the Normalized_Host when it is a Plain_DNS_Name, and otherwise `_` followed by the host with each byte outside `[a-z0-9.-]` written as `_` and two lowercase hex digits. A Journal_Line is a Batch_File path relative to the Spool path plus one LF.
+`<kind>` is `http`, `ws`, `sse`, or `session`. `<host-dir>` is the Normalized_Host when it is a Plain_DNS_Name, and otherwise `_` followed by the host with each byte outside `[a-z0-9.-]` written as `_` and two lowercase hex digits, so `[::1]` becomes `__5b_3a_3a1_5d` and the empty host becomes `_`. A Journal_Line is a Batch_File path relative to the Spool path plus one LF.
 
 ## Identifiers
 

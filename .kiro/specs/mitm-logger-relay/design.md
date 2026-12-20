@@ -52,8 +52,8 @@ The requirements leave these points open. The design settles each one, and a cha
 ### Assumptions
 
 - A Transparent_Listener whose TLS ClientHello carries an IP literal as server name is treated like any other server name. Clients do not send IP literals as server names, and the Normalized_Host is whatever the client sent.
-- The Normalized_Host of an IPv6 literal keeps its brackets (`[::1]`) and is not rewritten to a canonical form, so `[::1]` and `[0:0:0:0:0:0:0:1]` are two Normalized_Hosts. The glossary lists only the removal of the port and one trailing ".", and the lowercasing of ASCII letters. The spool spec derives the Host_Directory name from the type by escaping every byte outside `[a-z0-9.-]`, so the brackets and colons need no special case there.
-- `NormalizedHost`, `HostError`, and `Target` are defined once, in `mitm-ports`, because the tap interface carries them and the Interceptor cannot depend on `mitm-record`. `mitm-record` depends on `mitm-ports` and re-exports `NormalizedHost`, so the spool and capture specs use that one definition and define no second host type. The type accepts every host that either spec can produce (see "Host and target types").
+- The Normalized_Host of an IPv6 literal always carries its brackets (`[::1]`), whichever way the Target was obtained, and is not rewritten to a canonical form, so `[::1]` and `[0:0:0:0:0:0:0:1]` are two Normalized_Hosts. The brackets tell every later reader, including the ingest side, that the value is an IPv6 literal before it parses it as one. The spool spec derives the Host_Directory name from the bytes by escaping every byte outside `[a-z0-9.-]`, so the brackets and colons need no special case there.
+- `NormalizedHost`, `HostError`, and `Target` are defined once, in `mitm-ports`, because the tap interface carries them and the Interceptor cannot depend on `mitm-record`. `mitm-record` depends on `mitm-ports` and re-exports `NormalizedHost`, so the spool and capture specs use that one definition and define no second host type. The type holds arbitrary bytes, so it accepts every host that either spec can produce, including a host that is empty or not UTF-8 (see "Host and target types").
 - On Linux the operating system trust store is read once, when `UpstreamTls` is built at startup, because `rustls-platform-verifier` loads the roots in `Verifier::new_with_extra_roots`. A change to the store needs a restart there. The tasks confirm the behavior on macOS, where the verifier calls the Security framework.
 - `Leaf_Certificate` validity is 90 days, starting one hour before issuance to tolerate clock skew on the client. This is at most 397 days as Requirement 4 criterion 1 requires, and a cached certificate is replaced one day before it expires.
 - A host in an upstream address override is matched by its whole Normalized_Host, not by suffix.
@@ -180,7 +180,7 @@ Each setting has a Config_File key under `[relay]`, a flag, a default, and a val
 | Host allow list | `relay.allow_hosts` (array of strings) | `--allow-host <HOST>` (repeatable) | Empty, which intercepts every host | Entries as Requirement 2 criterion 6 specifies. Blank entries are ignored. |
 | Protocol detection wait | `relay.detect_wait_secs` (integer) | `--detect-wait-secs <SECS>` | 3 | An integer from 1 to 60 |
 | Upstream CA file | `relay.upstream_ca_file` (string) | `--upstream-ca-file <FILE>` | None | An absolute path. The file is read at startup (Requirement 3 criterion 12). |
-| Upstream address override | `relay.upstream_addresses` (table of host to address) | `--upstream-address <HOST=ADDR>` (repeatable) | None | `HOST` is a Plain_DNS_Name or an IP literal, once only. `ADDR` is `IP` or `IP:PORT` (`[IPv6]:PORT`). Without a port, the Target port is used. |
+| Upstream address override | `relay.upstream_addresses` (table of host to address) | `--upstream-address <HOST=ADDR>` (repeatable) | None | `HOST` is a Plain_DNS_Name or an IP literal, once only. The key goes through `NormalizedHost::new`, so an IPv6 key is written `[::1]` and matches the bracketed Normalized_Host (an unbracketed `::1` is bracketed by the bracket rule). `ADDR` is `IP` or `IP:PORT` (`[IPv6]:PORT`). Without a port, the Target port is used. |
 | Certificate path | `relay.cert_path` (string) | `--cert-path <PATH>` | `/ca.pem` | Starts with "/", is not "/", is at most 128 bytes, and holds only printable ASCII without space, "?", or "#" |
 | Leaf certificate cache size | `relay.leaf_cache_entries` (integer) | `--leaf-cache-entries <N>` | 1024 | An integer from 1 to 100000 |
 
@@ -236,62 +236,89 @@ The Interceptor calls `resolve` and `connect_addr`, so that it sees the addresse
 #### Host and target types (`target.rs`)
 
 ```rust
-/// The Target host after the normalization of the glossary: port removed, one trailing "."
-/// removed, ASCII letters lowercased. It comes from untrusted input. The one definition of
-/// the type: `mitm-record` re-exports it and the spool carries it in every Record envelope.
+/// The Target host after the normalization of the glossary, held as arbitrary bytes. It comes
+/// from untrusted input (a Host header, a CONNECT authority, a server name, a URL), so it is
+/// neither required to be UTF-8 nor to be non-empty. The one definition of the type:
+/// `mitm-record` re-exports it and the spool carries it in every Record envelope.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct NormalizedHost(String);
+pub struct NormalizedHost(bytes::Bytes);
 
 impl NormalizedHost {
-    /// The constructor for client input (the relay's side). `host` holds no port. It lowercases
-    /// ASCII letters, removes one trailing ".", and then validates. A bracketed IPv6 literal
-    /// keeps its brackets.
-    pub fn new(host: &str) -> Result<Self, HostError>;
-    /// The constructor for a value that is already normalized (the spool's and the tests' side,
-    /// for example when a decoder reads an Element's `host`). It applies the same validation,
-    /// changes nothing, and fails with `NotNormalized` on an ASCII uppercase letter, so that
-    /// `NormalizedHost::from_normalized(h.as_str()) == Ok(h)` for every `h`. It does not remove
-    /// a trailing ".", because a host built from "a.." is "a." and must survive a round trip.
-    pub fn from_normalized(host: &str) -> Result<Self, HostError>;
-    pub fn as_str(&self) -> &str;
-    /// The host as a connect string: an IPv6 literal without brackets.
-    pub fn connect_host(&self) -> &str;
-    /// The glossary's Plain_DNS_Name test, as `is_plain_dns_name(self.as_str().as_bytes())`.
+    /// The constructor for client input (the relay's side). `input` is the host as received,
+    /// with or without a port. It cannot fail. It applies the four steps below, in order.
+    pub fn new(input: &[u8]) -> Self;
+    /// The lossless constructor for bytes that are already normalized (the spool's and the
+    /// tests' side, for example when a decoder reads an Element's `host`). It takes any bytes,
+    /// changes nothing, and cannot fail, so `NormalizedHost::from_normalized(h.as_bytes()) == h`
+    /// for every `h`. It removes no port and no trailing ".", and adds no brackets, because a
+    /// host built from "a.." is "a." and must survive a round trip.
+    pub fn from_normalized(host: impl Into<bytes::Bytes>) -> Self;
+    /// An IP address as a host. IPv4 is dotted-decimal. IPv6 is the standard text form of the
+    /// address between brackets, with `%` and the decimal scope id when the scope id is not 0.
+    pub fn from_ip(ip: IpAddr) -> Self;
+    /// `from_ip` on the address of `addr`, dropping the port.
+    pub fn from_socket_addr(addr: SocketAddr) -> Self;
+    pub fn as_bytes(&self) -> &[u8];
+    pub fn is_empty(&self) -> bool;
+    /// The host as text, when its bytes are valid UTF-8.
+    pub fn to_str(&self) -> Option<&str>;
+    /// The host as a connect string, for the resolver: an IPv6 literal without its brackets.
+    /// `None` when the bytes are not valid UTF-8.
+    pub fn connect_host(&self) -> Option<&str>;
+    /// The glossary's Plain_DNS_Name test, as `is_plain_dns_name(self.as_bytes())`.
     pub fn is_plain_dns_name(&self) -> bool;
+    /// `Some` for an IPv4 dotted-decimal host, and for a bracketed host whose content, up to
+    /// any "%", parses as an IPv6 address. A zone identifier makes the address parse without it.
     pub fn ip_literal(&self) -> Option<IpAddr>;
 }
 
 /// The glossary's Plain_DNS_Name test on raw bytes: one or more dot-separated non-empty labels
 /// of `[a-z0-9-]`, at most 253 bytes in all. Free of the type so that the spool's
-/// Host_Directory encoding can be tested on byte strings that no `NormalizedHost` holds.
+/// Host_Directory encoding can be tested on byte strings without building a host.
 pub fn is_plain_dns_name(host: &[u8]) -> bool;
 
+/// The one error of the host types: a Target needs a host.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HostError { Empty, InvalidByte { offset: usize }, InvalidIpv6Literal, NotNormalized { offset: usize } }
+pub enum HostError { Empty }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Target {
     pub host: NormalizedHost,
     pub port: u16,
 }
+
+impl Target {
+    /// The only constructor the relay uses. It fails with `HostError::Empty` for an empty host.
+    pub fn new(host: NormalizedHost, port: u16) -> Result<Self, HostError>;
+}
 ```
 
-`HostError` and the other error enums implement `Display` and `std::error::Error` by hand, as the foundation does. `NormalizedHost` implements `Display` as `as_str`.
+`HostError` and the other error enums implement `Display` and `std::error::Error` by hand, as the foundation does. `NormalizedHost` implements `Display` as the bytes through `<[u8]>::escape_ascii`, so a log line never holds a raw control character or an invalid UTF-8 sequence.
 
-Validation rules, shared by both constructors and chosen as the superset of what the relay and the spool need:
+The type holds bytes and enforces no content rule. These are the rules it follows, and the decisions behind them:
 
-- An empty host, or a host that is empty after the trailing "." is removed (a bare "."), is `Empty`.
-- A byte is `InvalidByte` when it is an ASCII control character, space, DEL, "/", "@", or "\\", with its offset in the input. Any other byte is accepted, including bytes of non-ASCII UTF-8, because the value is a `str`, the input comes from untrusted clients, and the spool escapes every byte outside `[a-z0-9.-]` in a Host_Directory name. No IDNA conversion is done. The relay's own parsers reach only ASCII, because `reg-name` and SNI are ASCII.
-- A "[" or "]" is accepted only as the first and last byte of a whole IPv6 literal. A host that starts with "[" must end with "]" and hold an IPv6 address between them, or it is `InvalidIpv6Literal`. Any other "[" or "]" is `InvalidByte`.
-- No maximum length. A long host is a valid `NormalizedHost`, is never a Plain_DNS_Name above 253 bytes, and the spool fails its Batches when its Host_Directory name would exceed 255 bytes (Requirement 1 criterion 9 of the spool spec).
-- A host with "%", "_", or any other printable byte is valid and is not a Plain_DNS_Name. Percent-escapes are not decoded.
+- **Normalization steps.** `new` applies them in this order, and each one reads the result of the one before:
+  1. Remove the port (the port rule below).
+  2. Wrap an unbracketed IPv6 literal in brackets (the bracket rule below).
+  3. Remove one trailing "." if the value ends with one. A value that is only "." becomes empty, and "a.." becomes "a.".
+  4. Convert the ASCII letters A to Z to a to z. Every other byte, including every byte of 0x80 or above, is left as it is. No IDNA conversion and no percent-decoding is done.
+- **Port rule.** Let `input` be the received bytes.
+  - If `input` starts with "[": find the first "]". When the bytes after it are empty, there is no port. When they are ":" followed by one to five ASCII digits, those bytes are the port and are removed. In every other case (no "]", or anything else after it), nothing is removed and the whole input is the host.
+  - Otherwise: when `input` holds exactly one ":", and the bytes after it are one to five ASCII digits, those bytes and the ":" are removed. In every other case (no ":", two or more ":", or a ":" not followed by one to five digits) nothing is removed. A value with two or more ":" and no brackets is therefore never cut at a colon, because `2001:db8::1` and `::1:443` are addresses and not `host:port`.
+  - The rule decides what is removed and never rejects. Whether a port is a number from 1 to 65535 is the business of `parse_authority`, which reads the port itself, as the next section shows.
+- **Bracket rule.** After the port is removed, a value that has no "[" or "]" and holds two or more ":" is wrapped in "[" and "]" when the text before its first "%" parses as an IPv6 address (`std::net::Ipv6Addr`) and, when a "%" is present, at least one byte follows it. Any other value is kept as it is, so an unbracketed value that is not an IPv6 address, such as `a:b:c`, stays as received. A zone identifier is kept as received and is lowercased by step 4 like any other ASCII letters (`FE80::1%ETH0` becomes `[fe80::1%eth0]`). A value that already starts with "[" is never changed by this rule, and its content is not checked: `new` keeps `[abc]` as bytes, and `ip_literal` returns `None` for it. The authority parser is the only place that rejects a bracketed value that is not an IPv6 address (Requirement 1 criterion 5).
+- **Where the brackets come from.** The CONNECT authority, the Host header, and an absolute-form URL arrive bracketed, and the bracket rule covers a client that omits them. `from_ip` and `from_socket_addr` add the brackets when the relay names a host from an address and not from received text, which is the case for an upstream address override key that is an IPv6 literal and for tests and log entries. No requirement takes the Target from a socket address today (Requirement 1 criteria 4 to 9 take it from the authority, the server name, or the Host header), so the Target never needs these constructors in production.
+- **Empty host.** The type can hold the empty host, and the spool must carry it. `new` returns it for "", ".", and ":80". The relay does not accept it: `parse_authority` rejects an empty host, an empty Host header value, an empty server name, or a host that normalizes to empty counts as no Target host (Requirement 1 criterion 10), and `Target::new` returns `HostError::Empty`. The Host_Directory name of the empty host is `_`, which the spool design covers.
+- **Non-UTF-8 host.** The type holds it. `to_str` and `connect_host` return `None` for it, and the relay treats a Target whose `connect_host` is `None` like a host that cannot be resolved: it closes the connection with a log entry. The spool stores it as labelled base64.
+- **No maximum length.** A long host is a valid `NormalizedHost`, is never a Plain_DNS_Name above 253 bytes, and the spool fails its Batches when its Host_Directory name would exceed 255 bytes (Requirement 1 criterion 9 of the spool spec).
+- **Plain_DNS_Name test.** `is_plain_dns_name` is kept as it was. It is false for the empty host and for every host with a bracket or a colon, and true for every IPv4 dotted-decimal literal.
 
 How each side uses the type:
 
 | Side | Constructor | Needs |
 |---|---|---|
-| Relay (`mitm-intercept`, `mitm-policy`) | `new` on the host that `parse_authority`, the Host header reader, and the server name reader cut out | Lowercasing, trailing "." removal, the error cases of Requirement 1 of this spec, `connect_host` for resolving, `ip_literal` |
-| Spool (`mitm-spool`) | None in production. A Record arrives with its host already built. Tests build hosts with `new` and decode Elements with `from_normalized`. | `as_str` for the `host` key, `is_plain_dns_name` and the byte-level function for the Host_Directory name |
+| Relay (`mitm-intercept`, `mitm-policy`) | `new` on the host that `parse_authority`, the Host header reader, and the server name reader cut out, then `Target::new` | Lowercasing, trailing "." removal, bracketing, the empty-host error of Requirement 1 of this spec, `connect_host` for resolving, `ip_literal` |
+| Spool (`mitm-spool`) | None in production. A Record arrives with its host already built. Tests build hosts with `new` and `from_normalized`, and decode Elements with `from_normalized`. | `as_bytes` for the `host` key, `is_plain_dns_name` and the byte-level function for the Host_Directory name |
 | Capture (`mitm-capture`, later specs) | Takes the host from `ConnectionInfo::target` and copies it into the Records of the Session | `Clone`, `Eq`, `Hash` for `BatchKey` |
 
 #### The tap interface (`tap.rs`)
@@ -406,7 +433,7 @@ impl HostFilter {
 }
 ```
 
-`decide` returns `Intercept` when the list is empty. Otherwise it returns `Intercept` when `host == entry` or `host` ends with `"." + entry` for some entry, and `Tunnel` when none matches. The entries and the host are both lowercase, so the comparison is a byte comparison. A host that is an IPv6 literal or has a trailing dot after normalization cannot match a valid entry unless it equals one, which the label rule rules out for brackets. The settings code calls `HostFilter::new` during validation, so an invalid entry exits with status 2 before any listener starts.
+`decide` returns `Intercept` when the list is empty. Otherwise it returns `Intercept` when `host == entry` or `host` ends with `"." + entry` for some entry, and `Tunnel` when none matches. The entries and the host are both lowercase, so the comparison is a byte comparison, and the host may hold any bytes. A host that is an IPv6 literal, is empty, or holds bytes outside the label alphabet cannot match a valid entry, because an entry holds only letters, digits, hyphens, and dots. The settings code calls `HostFilter::new` during validation, so an invalid entry exits with status 2 before any listener starts.
 
 ### mitm-ca additions
 
@@ -617,7 +644,7 @@ The decision table of `route`:
 
 #### Target identification
 
-`authority.rs` holds the pure parsing. `parse_authority(bytes) -> Result<Authority, AuthorityError>` accepts `host`, `host:port`, `[v6]`, and `[v6]:port`, where `host` is one or more bytes from RFC 3986 `reg-name` (unreserved, percent-encoded, and sub-delims), and rejects an empty host, userinfo (`@`), a port that is not 1 to 65535, and a bracketed literal that is not an IPv6 address. The host goes through `NormalizedHost::new` after the port is cut off. `parse_absolute_form` accepts the `http` scheme only (case-insensitive) and returns the authority and the path. For a CONNECT the port is required, for an absolute-form request it defaults to 80, for a Host header the port is read and ignored (Requirement 1 criterion 9 takes the port from the listener), and for a server name the whole value is the host.
+`authority.rs` holds the pure parsing. `parse_authority(bytes) -> Result<Authority, AuthorityError>` accepts `host`, `host:port`, `[v6]`, and `[v6]:port`, where `host` is one or more bytes from RFC 3986 `reg-name` (unreserved, percent-encoded, and sub-delims), and rejects an empty host, userinfo (`@`), a port that is not 1 to 65535, and a bracketed literal that is not an IPv6 address. `parse_authority` cuts the port off itself, with the colon structure of the authority forms it accepts (the text after the last ":" outside brackets, or after "]:"), and reads the port as a number. Because `reg-name` has no ":", an unbracketed host with a colon is an error there and is never reinterpreted. The host that remains goes through `NormalizedHost::new`, which finds no port in it. `parse_absolute_form` accepts the `http` scheme only (case-insensitive) and returns the authority and the path. For a CONNECT the port is required, for an absolute-form request it defaults to 80, for a Host header the port is read and ignored (Requirement 1 criterion 9 takes the port from the listener), and for a server name the whole value is the host.
 
 `head.rs` wraps `mitm_http1::Parser`. `HeadReader::push(bytes)` feeds the `ClientToServer` direction and returns `NeedMore`, `Head(FirstHead)`, or `Invalid`. A `FirstHead` holds the method, the request target, the Host header values, and the number of bytes the head used (`head.offset + head.raw.len()`), so that the bytes after the head are known exactly. It ignores `Anomaly` events and keeps the first `RequestHead`. A parser `Error` before the head is `Invalid`. The reader stops feeding the parser at the first head and drops it, so nothing past the head is parsed. The head size is not limited, as the parser contract requires, and the parser fails at the first byte that is not HTTP.
 
@@ -648,7 +675,7 @@ The decision table of `route`:
 
 #### Upstream address selection
 
-`resolve_upstream(target)` returns the addresses to try. When `upstream_addresses` holds the Target's Normalized_Host, the result is the single address `(ip, port.unwrap_or(target.port))`. Otherwise it is `transport.resolve(target.host.connect_host(), target.port)`. The Target, the server name offered, the certificate verification, and the Normalized_Host never change (Requirement 1 criterion 14).
+`resolve_upstream(target)` returns the addresses to try. When `upstream_addresses` holds the Target's Normalized_Host, the result is the single address `(ip, port.unwrap_or(target.port))`. Otherwise it is `transport.resolve(connect_host, target.port)`, where `connect_host` is `target.host.connect_host()`, and a `None` there (a host that is not UTF-8) closes the connection with a log entry like a failed resolution. The Target, the server name offered, the certificate verification, and the Normalized_Host never change (Requirement 1 criterion 14).
 
 The self-address check follows. An address `a` is the proxy itself when `a.port()` equals the port of a bound listener `l`, and either `a.ip() == l.ip()`, or `l.ip()` is unspecified and `transport.is_local_ip(a.ip())` is true. If any resolved address is the proxy itself, the connection is closed with a log entry naming the host and stating that it resolves to MITM_Logger itself (Requirement 1 criterion 15). The check covers Tunnels and Paired_Upstream_Connections, and the override address as well.
 
@@ -806,9 +833,9 @@ Criteria that no property covers are verified by example, integration, or `xtask
 
 ### Property 3: Authorities round-trip and normalize
 
-*For any* valid host (DNS name, IPv4 literal, or bracketed IPv6 literal) and any port from 1 to 65535, parsing the authority `host:port` returns the Normalized_Host with the port removed, one trailing "." removed, and ASCII letters lowercased, and the same port. Parsing the authority without the port returns the host and no port. For any absolute-form `http://` target, the Target port is 80 when the authority names none. For any input that is not a valid authority (empty host, userinfo, a port outside 1 to 65535, a bad bracketed literal, or a CONNECT authority without a port), the parser returns an error, and a CONNECT pipeline answers 400.
+*For any* valid host (DNS name, IPv4 literal, or bracketed IPv6 literal) and any port from 1 to 65535, parsing the authority `host:port` returns the Normalized_Host with the port removed, one trailing "." removed, and ASCII letters lowercased, and the same port. Parsing the authority without the port returns the host and no port. For any absolute-form `http://` target, the Target port is 80 when the authority names none. For any input that is not a valid authority (empty host, userinfo, a colon in an unbracketed host, a port outside 1 to 65535, a bad bracketed literal, or a CONNECT authority without a port), the parser returns an error, and a CONNECT pipeline answers 400.
 
-*For any* string, `NormalizedHost::new` either fails or returns a host whose text has no ASCII uppercase letter, no ASCII control character, space, DEL, "/", "@", or "\\", and whose "[" and "]" appear only as the ends of one valid IPv6 literal. For every host `h` that `new` returns, `NormalizedHost::from_normalized(h.as_str())` returns `h`, and `from_normalized` returns an error for any string with an ASCII uppercase letter. `h.is_plain_dns_name()` equals the glossary's Plain_DNS_Name test on `h.as_str()`, which is false for every bracketed IPv6 literal and true for every IPv4 dotted-decimal literal.
+*For any* byte string (not only valid UTF-8, and including the empty string), `NormalizedHost::new` returns a host and never fails or panics. That host holds no ASCII uppercase letter. For any host text `h` that is a DNS name, an IPv4 literal, or a bracketed IPv6 literal, and any port from 1 to 65535, `new` of `h:port` equals `new` of `h`. For any IPv6 address text, with or without a zone identifier and with or without brackets, `new` returns the bracketed form, with the zone identifier lowercased and otherwise as received. For any byte string with two or more ":" and no "[" or "]" that is not an IPv6 address (with or without a zone), `new` removes no port and adds no bracket. For any `IpAddr` or `SocketAddr`, `from_ip` and `from_socket_addr` give a host that is bracketed exactly when the address is IPv6, and whose `ip_literal` is that address when it has no scope id. For every byte string `b`, `NormalizedHost::from_normalized(b).as_bytes() == b`, and for every host `h`, `from_normalized(h.as_bytes()) == h`. `h.is_plain_dns_name()` equals the glossary's Plain_DNS_Name test on `h.as_bytes()`, which is false for every empty host and every bracketed IPv6 literal and true for every IPv4 dotted-decimal literal. For any host `h`, `Target::new(h, port)` fails exactly when `h` is empty.
 
 **Validates: Requirements 1.4, 1.5, 1.6, 1.9**
 

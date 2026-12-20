@@ -34,7 +34,7 @@ No socket is involved. This spec is built and tested with synthetic Records on `
 
 - `FileMeta` gains a `dev: u64` field (the device id, from `st_dev`), used only for the same-filesystem check of Requirement 2 criterion 12. `MemFs` reports a configurable device per path prefix.
 - The capture specs decide whether a payload is inline or spilled, because only they see the bytes arrive. They create Spill_Files through the Spool_Writer's `SpillFile` API, so the Spool_Writer owns the Spill_File name grammar, mode, and placement, and it treats every spilled payload the same way.
-- A Record's Normalized_Host arrives already computed in its envelope, as the `mitm_ports::NormalizedHost` that the relay's tap carried. Parsing URLs belongs to the capture specs. The Spool_Writer never builds a host. It handles every value the type can hold: IPv4 and IPv6 literals (IPv6 keeps its brackets, so it is not a Plain_DNS_Name and is escaped), names with "_", "%", or non-ASCII UTF-8, and hosts of any length. The type cannot hold an empty host or a control character, so the Host_Directory encoding below, which works on bytes, also covers every value it could ever be asked about.
+- A Record's Normalized_Host arrives already computed in its envelope, as the `mitm_ports::NormalizedHost` that the relay's tap carried. Parsing URLs belongs to the capture specs. The Spool_Writer never builds a host. It handles every value the type can hold, and the type holds arbitrary bytes: IPv4 and IPv6 literals (an IPv6 literal always carries its brackets, so it is not a Plain_DNS_Name and is escaped), names with "_", "%", or non-ASCII bytes, bytes that are not valid UTF-8, control characters, the empty host, and hosts of any length. The Host_Directory encoding below works on bytes, so it covers every value the type can hold, and the `host` key stores any such value without loss (see the `host` row of the key table). A host that the relay would not accept as a Target (the empty host) is still carried and written if a Record holds it, because the spool never judges a host.
 - The Batch_Byte_Limit counts the uncompressed bytes of the Elements written so far, as a running sum.
 - Batch_Open_Time is the `Clock::now` reading taken when the first Element is appended. It is raised to the previous Batch_Open_Time of the same Batch_Key when the reading is earlier, as the glossary defines.
 - The binary registers a Graceful_Shutdown hook that calls `SpoolHandle::shutdown`, and maps SIGHUP to `SpoolHandle::rotate_journal`. Foundation's `shutdown` module already reserves the hook ("the spool spec registers finalize all Batches"). SIGHUP handling is new in the binary.
@@ -233,8 +233,8 @@ impl IdGenerator {
 pub struct SpoolTimestamp { secs: u64, nanos: u32 }
 
 /// Not defined here. `pub use mitm_ports::NormalizedHost;` in `lib.rs`, so the Interceptor, the
-/// Capture_Engine, and the Spool_Writer all use the one definition and its validation (relay
-/// design, "Host and target types"). `Eq` and `Hash` make it a `BatchKey` component.
+/// Capture_Engine, and the Spool_Writer all use the one definition, which holds arbitrary bytes
+/// (relay design, "Host and target types"). `Eq` and `Hash` make it a `BatchKey` component.
 
 /// A captured byte string that is not a payload (Requirement 5.12).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -364,11 +364,14 @@ Spill_Files whose Record never arrives, or whose Batch fails before moving them,
 
 Host directory names (Requirement 1 criteria 6 to 9):
 
-`layout::host_dir_name(&NormalizedHost)` calls `layout::host_dir_name_bytes(&[u8])`, which holds the rules below on raw bytes. The byte-level function uses `mitm_ports::is_plain_dns_name`, so there is one Plain_DNS_Name test. Property 2 runs on arbitrary byte strings through the byte-level function, which covers more than any `NormalizedHost` can hold.
+`layout::host_dir_name(&NormalizedHost)` calls `layout::host_dir_name_bytes(&[u8])`, which holds the rules below on raw bytes. The byte-level function uses `mitm_ports::is_plain_dns_name`, so there is one Plain_DNS_Name test. Property 2 runs on arbitrary byte strings, including invalid UTF-8, through the byte-level function, and a host can hold exactly the bytes of any such string, so the property covers every host the type can hold.
 
 - A Plain_DNS_Name is used byte for byte.
 - Any other host becomes `_` followed by the host bytes, where each byte outside `[a-z0-9.-]` is written as `_` and two lowercase hex digits. `_` itself becomes `_5f`. A Plain_DNS_Name never starts with `_`, and inside the escaped form every `_` starts a 3-byte escape, so decoding is unambiguous and the mapping is injective. The result is never `.` or `..`, because it starts with `_`.
-- If the result is longer than 255 bytes, no directory is created and every Batch of that host fails under Requirement 2 criterion 4 with the cause "host directory name too long". A 64-byte host gives at most 1 + 3 × 64 = 193 bytes.
+- The escape covers bracketed IPv6 literals without a special case: "[" is `_5b`, ":" is `_3a`, "]" is `_5d`, and "%" of a zone identifier is `_25`. So `[::1]` is `__5b_3a_3a1_5d` and `[2001:db8::1]` is `__5b2001_3adb8_3a_3a1_5d`. No other host maps to either name, by the injectivity above. An unbracketed `::1` is a different host and gets `__3a_3a1`, so the bracket marker survives in the directory name and the two never share a directory.
+- The empty host is not a Plain_DNS_Name and gets the name `_`, which is 1 byte, is not `.` or `..`, and is the escape of no other host.
+- A byte of 0x80 or above, a control character, "/", and a NUL are escaped like every other byte outside `[a-z0-9.-]`, so no host byte reaches the file system as itself except `[a-z0-9.-]`.
+- If the result is longer than 255 bytes, no directory is created and every Batch of that host fails under Requirement 2 criterion 4 with the cause "host directory name too long". A 64-byte host gives at most 1 + 3 × 64 = 193 bytes, and a bracketed IPv6 literal without a zone identifier is at most 47 bytes, so its name is at most 142 bytes.
 
 Identifiers (Requirement 1 criteria 12 to 17), with `T` the 26-character timestamp, `G` a generated id, and `S` a sequence number in 20 zero-padded decimal digits:
 
@@ -555,7 +558,7 @@ Envelope, the first keys of every Element (Requirement 5 criteria 2 and 9):
 | `record_id` | `str` | yes | The Record_Identifier. |
 | `capture_time` | `ts` | yes | The Capture_Time. |
 | `session_id` | `id` | yes | The Session_Identifier. |
-| `host` | `str` | yes | The Normalized_Host (`NormalizedHost::as_str`), with brackets for an IPv6 literal. The decoder reads it with `NormalizedHost::from_normalized`. |
+| `host` | `text` | yes | The Normalized_Host bytes (`NormalizedHost::as_bytes`), written through `Text::from_bytes`: a `str` when the bytes are valid UTF-8 (including the empty host, as `""`, and an IPv6 literal with its brackets, as `"[::1]"`), otherwise `{encoding: "base64", data: <str>}` (Requirement 5 criterion 12). The decoder maps either form back to the same bytes and builds the host with `NormalizedHost::from_normalized`. |
 | `connection_id` | `id` | yes for `ws_*` and `sse_*` | The Connection_Identifier. |
 | `sequence` | `int` | yes for `ws_*`, `sse_*`, `session_*` | The sequence number within the connection or Session. |
 | `exchange` | `int` | yes for `http_exchange`, `ws_open`, `sse_open` | The Exchange_Number. |
@@ -914,7 +917,7 @@ The `prework` tool holds the analysis of every criterion. Criteria that the anal
 
 ### Property 2: Host directory names are safe and injective
 
-*For any* two different byte strings (and so for any two different Normalized_Hosts, including bracketed IPv6 literals, hosts with "_", "%", or non-ASCII UTF-8, and hosts of any length), their Host_Directory names differ. Each name uses only `[a-z0-9._-]`, is not `.` or `..`, has no `/`, equals the host for a Plain_DNS_Name, starts with `_` otherwise, and is at most 255 bytes for a host of at most 64 bytes. *For any* host whose name would exceed 255 bytes, no directory is created and its Batches fail.
+*For any* two different byte strings, generated as arbitrary bytes and not only as valid UTF-8 (and so for any two different Normalized_Hosts, including the empty host, bracketed IPv6 literals and their unbracketed forms, hosts with "_", "%", control characters, non-ASCII bytes or invalid UTF-8, and hosts of any length), their Host_Directory names differ. Each name uses only `[a-z0-9._-]`, is not `.` or `..`, has no `/`, equals the host for a Plain_DNS_Name, starts with `_` otherwise, and is at most 255 bytes for a host of at most 64 bytes. *For any* host whose name would exceed 255 bytes, no directory is created and its Batches fail.
 
 **Validates: Requirements 1.6, 1.7, 1.8, 1.9**
 
@@ -1022,7 +1025,7 @@ The `prework` tool holds the analysis of every criterion. Criteria that the anal
 
 ### Property 20: Records round-trip through their Elements
 
-*For any* Record, writing it as an Element and reading the Batch_File with each of the two YAML 1.2 core schema test parsers and the Record decoder (which reads `host` with `NormalizedHost::from_normalized`) gives back an equal Record from each. Inline payloads decode per their label, and file payloads are read from their Payload_File with the stated length. Header lists keep order, case, and repeats, byte strings that are not UTF-8 come back exactly, and every envelope key has the same name and meaning in every kind. Every payload larger than the Inline_Payload_Limit is a `file` payload whose Payload_File holds exactly its bytes, whether or not compression is on.
+*For any* Record, writing it as an Element and reading the Batch_File with each of the two YAML 1.2 core schema test parsers and the Record decoder (which reads `host`, as a string or as labelled base64, into the same bytes with `NormalizedHost::from_normalized`) gives back an equal Record from each. Inline payloads decode per their label, and file payloads are read from their Payload_File with the stated length. Header lists keep order, case, and repeats, byte strings that are not UTF-8 come back exactly, a `host` of arbitrary bytes (empty, invalid UTF-8, bracketed IPv6) comes back as the same bytes, and every envelope key has the same name and meaning in every kind. Every payload larger than the Inline_Payload_Limit is a `file` payload whose Payload_File holds exactly its bytes, whether or not compression is on.
 
 **Validates: Requirements 5.2, 5.6, 5.7, 5.9, 5.11, 5.12, 8.1, 8.4**
 
