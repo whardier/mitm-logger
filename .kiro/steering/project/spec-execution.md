@@ -19,7 +19,7 @@ This file is loaded whenever a file under `.kiro/specs/` is read or written. It 
 
 Last updated: 2026-12-20
 
-- foundation: requirements drafted. design.md complete and synced to the code as built. tasks.md complete. All 82 tasks are checked and the CI commands pass; the spec is complete.
+- foundation: requirements drafted. design.md complete and synced to the code as built. tasks.md complete. All 87 tasks are checked and the CI commands pass; the spec is complete. The amendments A6 to A8 stay open: the spool tasks execute them.
 - wire-http1: requirements drafted. design.md complete. tasks.md complete. All 67 tasks are checked and the CI commands pass; the spec is complete.
 - relay: requirements drafted. design.md complete. tasks.md not started.
 - spool: requirements drafted. design.md complete. tasks.md drafted, no task started.
@@ -104,6 +104,7 @@ This Steering_Document describes a moving state, so keeping it current is part o
 - When a spec is added, append it under "Adding a New Spec". When the user reorders, splits, or merges specs, update Order of Execution, Current State, and the Specs section of `overview.md` in the same commit, leaving complete specs in place.
 - When work shows that a rule here is wrong or missing, correct the rule before the task that showed it is marked complete, as Requirement 6 of the foundation spec requires.
 - **README upkeep.** When Current State changes, change the spec-status table of `README.md` to match in the same commit, as `readme-upkeep.md` requires.
+- **Docs upkeep.** When Current State changes, change every status block in `docs/` that names the spec in the same commit, as `docs-upkeep.md` requires.
 - When every spec is complete, keep Order of Execution as the record of what was built and in what order; new specs continue to be appended to it.
 
 ## Task Generation Overrides
@@ -112,6 +113,7 @@ The generic `tasks-md-structure.md` template is a managed file and is not edited
 
 - **Property and verification tests are required.** A property test that a design.md lists as a correctness property, and any test that a spec's Verification requirement names, is a required task with no `*`. Only tests beyond those may be optional. The template's "property tests are optional for MVP" principle does not apply.
 - **A README step is required.** Every generated tasks.md includes a task, or a step in each task, that updates `README.md` for any change to user-visible behavior, commands, flags, settings, files, build or test steps, supported targets, or spec status, and checks it against the code as `readme-upkeep.md` states. A task of that kind is not marked complete until the README matches the code.
+- **A docs step is required.** Every generated tasks.md includes a task, or a step in each task, that updates the concept documents under `docs/` for any change to behavior that a document describes, moves a section from designed to built when a task builds it, and checks the document against the code as `docs-upkeep.md` states. A task of that kind is not marked complete until the documents match the code.
 - **Shell commands use the session's shell tools.** The project runs on Linux with zsh. Ignore the template's `controlPwshProcess` and `executePwsh` wording, and follow `local/shell-command-compatibility.md`.
 
 ## Examples
@@ -160,4 +162,5 @@ After:  the mismatch is reported; the code is fixed to 3, or the user is asked t
 - [Overview](overview.md) - What MITM Logger is and how its specs are split
 - [Glossary](glossary.md) - Every MITM Logger term
 - [README Upkeep](readme-upkeep.md) - When a task must update `README.md`, and how the README mirrors Current State
+- [Docs Upkeep](docs-upkeep.md) - When a task must update the concept documents in `docs/`, and how their status blocks mirror Current State
 - [Trunk-Based Development](../practices/workflows/trunk-based-development.md) - Branches, pull requests, squash merge, and the checklist that includes spec status

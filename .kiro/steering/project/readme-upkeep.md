@@ -94,3 +94,4 @@ After:  tasks.md has "Update README.md: listeners, settings, exit statuses; run 
 - [CA and Configuration Conventions](ca-and-configuration.md) - The settings, CA layout, and exit statuses that the README documents
 - [Crate Map and Denied Crates](crate-map.md) - The Workspace layout that the README summarizes
 - [Overview](overview.md) - What MITM Logger is and how its specs are split
+- [Docs Upkeep](docs-upkeep.md) - The same rule for the concept documents in `docs/`

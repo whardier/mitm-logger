@@ -419,6 +419,15 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
   - This task is checked when spool task 15.6 is checked
   - _Amends Requirement 5 criteria 1, 2, and 3 (additive)_
 
+- [x] A9. Keep concept documents in `docs/`
+  - [x] A9.1 Add `.kiro/steering/project/docs-upkeep.md` (principle, rules, what counts as a change, before and after examples) and link it from `spec-execution.md`, `readme-upkeep.md`, and the README; add the docs step to "Task Generation Overrides" of `spec-execution.md` and a docs line to its "This File Must Evolve" list
+    - _Requirements: 6.14_
+  - [x] A9.2 Write `docs/README.md` (index and reading order), `architecture.md`, `interception.md`, `spooling.md`, `record-format.md`, `configuration.md`, `certificate-authority.md`, `wire-parsing.md`, and `development.md`, each opening with a status block (Built, Designed not built, Planned) that names the spec, and add a Documentation section to `README.md`
+    - _Requirements: 6.14_
+  - [x] A9.3 Verify the documents against the code: run every command and example of the built documents, check each flag against `mitm-logger --help`, run the `mitm-http1` examples with a scratch program, run the `http1` fuzz target for a short time, check every relative link, and run `get_diagnostics` on every Markdown file
+    - Reason: `docs-upkeep.md` rules 5 and 6 apply to the first documents too
+    - _Requirements: 6.14_
+
 ## Notes
 
 - Tasks within one wave of the dependency graph below do not depend on each other. Execute waves in order.
