@@ -17,6 +17,7 @@ See .kiro/steering/practices/workflows/trunk-based-development.md
 Mark an item not applicable only when its trigger in the linked document does not occur.
 
 - [ ] `README.md` matches the code, and each command added or changed was run ([readme-upkeep.md](../.kiro/steering/project/readme-upkeep.md)).
+- [ ] The concept documents in `docs/` match the code, and each example added or changed was run ([docs-upkeep.md](../.kiro/steering/project/docs-upkeep.md)).
 - [ ] Steering documents are updated for any rule, term, crate, or setting the change touches (`crate-map.md`, `glossary.md`, `ca-and-configuration.md`).
 - [ ] The spec status in `README.md` equals Current State in `spec-execution.md`.
 - [ ] Task checkboxes in `tasks.md` are updated, a checked task is not edited, and work on a completed spec sits under "Amendments" ([spec-execution.md](../.kiro/steering/project/spec-execution.md)).
