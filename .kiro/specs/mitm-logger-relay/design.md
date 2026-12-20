@@ -283,13 +283,16 @@ pub enum HostError { Empty }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Target {
-    pub host: NormalizedHost,
-    pub port: u16,
+    host: NormalizedHost,
+    port: u16,
 }
 
 impl Target {
-    /// The only constructor the relay uses. It fails with `HostError::Empty` for an empty host.
+    /// The only constructor. It fails with `HostError::Empty` for an empty host, so every
+    /// `Target` has a non-empty host. The fields are private so no code can build one without it.
     pub fn new(host: NormalizedHost, port: u16) -> Result<Self, HostError>;
+    pub fn host(&self) -> &NormalizedHost;
+    pub fn port(&self) -> u16;
 }
 ```
 
