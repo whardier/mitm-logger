@@ -20,6 +20,15 @@ This section describes the intended system, not the current code.
 
 The full description is in [overview.md](.kiro/steering/project/overview.md).
 
+## Documentation
+
+The [docs](docs/README.md) directory explains each major concept and says which parts are built, which are designed and not built, and which are planned:
+
+- [Architecture overview](docs/architecture.md)
+- [Interception](docs/interception.md), [spooling](docs/spooling.md), and [record format](docs/record-format.md): designed, not built
+- [Configuration](docs/configuration.md), [certificate authority](docs/certificate-authority.md), and [wire parsing](docs/wire-parsing.md): built
+- [Development](docs/development.md)
+
 ## Spec status
 
 The work is split into seven specs under `.kiro/specs/mitm-logger-<name>`, built in this order. This table equals the Current State section of [spec-execution.md](.kiro/steering/project/spec-execution.md).
@@ -257,6 +266,7 @@ The rules live in the steering documents. This README does not copy them.
 - Terms: [glossary.md](.kiro/steering/project/glossary.md).
 - Spec order and gates: [spec-execution.md](.kiro/steering/project/spec-execution.md).
 - Keeping this README current: [readme-upkeep.md](.kiro/steering/project/readme-upkeep.md).
+- Keeping the concept documents in `docs/` current: [docs-upkeep.md](.kiro/steering/project/docs-upkeep.md).
 
 ## Contributing
 
