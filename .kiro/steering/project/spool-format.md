@@ -21,6 +21,7 @@ The normative per-kind key tables are in "Element schema, version 1" of `.kiro/s
 1. You MUST write every string as a double-quoted scalar with exactly the escapes of Requirement 5 criterion 4 of the spool spec, every key as a plain lowercase identifier of 1 to 64 characters that is not `y`, `n`, `yes`, `no`, `on`, `off`, `true`, `false`, or `null`, and every other scalar as a plain decimal integer from 0 to 9,007,199,254,740,991 or as `true` or `false`.
 1. You MUST begin every Element with the envelope keys `kind`, `schema_version`, `record_id`, `capture_time`, `session_id`, and `host`, followed by `connection_id` and `sequence` for `ws_*` and `sse_*` kinds, `sequence` for `session_*` kinds, and `exchange` where the Element carries an Exchange_Number. You MUST NOT reuse an envelope key name with another meaning.
 1. You MUST write header fields, Trailers, and HTTP/2 settings as sequences in received order, one item per field, never as a mapping keyed by name.
+1. You MUST write a header name and a header value only as double-quoted string values of the `name` and `value` entries of a sequence item, and MUST NOT use a header name as a mapping key. The key rules (plain lowercase identifiers that are not `y`, `n`, `yes`, `no`, `on`, `off`, `true`, `false`, or `null`) then never apply to header names, and a header named `yes`, `null`, `y`, `on`, `~`, `0o17`, `12`, or `.inf`, an empty name, or a name with non-ASCII or binary bytes round-trips verbatim.
 1. You MUST write a captured byte string that is not a payload, and the `host` envelope value, as a string when it is valid UTF-8, and otherwise as `{encoding: "base64", data: ...}`. You MUST write a payload as `{encoding, length, data}` with `utf8` or `base64`, or as `{encoding: "file", length, path}` when it is larger than the Inline_Payload_Limit.
 1. You MUST omit a key whose value is absent, and MUST NOT write a null. An empty string or empty sequence means the value was present and empty.
 1. You MUST add a new key, or a new kind, to the schema tables of the spool spec's design.md and to the reference Elements here in the same change that writes it, with a reference Element that shows it.
@@ -78,6 +79,12 @@ request_headers:
     value:
       encoding: "base64"
       data: "/9j/4A=="
+  - name: "yes"
+    value: "null"
+  - name: "0o17"
+    value: "~"
+  - name: ""
+    value: "12"
 request_body:
   encoding: "utf8"
   length: 17
@@ -330,6 +337,8 @@ mode: "0o17"
 limit: ".inf"
 code: "12"
 ```
+
+Header names get the same protection by position: they are string values (`name: "yes"`), never keys, so any word that YAML 1.2 reads as a plain scalar is safe as a header name.
 
 The format is YAML 1.2 and YAML 1.1 compatibility is not a goal. The writer emits no `%YAML` directive (Requirement 5 criterion 1 of the spool spec), so a Consumer uses a parser that defaults to YAML 1.2.
 
