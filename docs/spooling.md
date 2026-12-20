@@ -75,12 +75,33 @@ A Time_Bucket becomes a Sealed_Time_Bucket 5 seconds (the Seal_Grace_Period) aft
 
 ## The journal
 
-Each process run writes its own Journal_Files, named with a sortable start time and the process id. A Journal_Line is the path of one Batch_File relative to the Spool path, followed by one LF byte. A Consumer can tail the journal and resume where it stopped.
+Each process run writes its own Journal_Files, named with a sortable start time and the process id. A Journal_Line is the path of one Batch_File relative to the Spool path, which always begins with `ready/`, followed by one LF byte. A Journal_File that the writer closes ends with one Journal_Closing_Line, such as `#closed rotation`. A Consumer can tail the journal and resume where it stopped.
 
 - One journal task owns every append. A line is appended only after the rename and the directory flushes, and only for a Batch that landed.
 - The journal is a hint. A file's presence in the Ready_Area, not a journal line, is what makes it complete. The journal is never flushed to stable storage per line, so after a power loss a Batch_File may exist without a line.
-- Rotation happens when a file holds at least one line and has reached 64 MiB or one hour of age. It is on by default and can be disabled. SIGHUP closes the current file and starts a new one, so an external tool such as logrotate can take over.
+- Rotation happens when a file holds at least one line and has reached 64 MiB or one hour of age. It is on by default and can be disabled. SIGHUP closes the current file and starts a new one, so an external tool such as logrotate can take over. Closing a file always means appending its closing line first and creating the new file second.
 - The journal records nothing about whether a Consumer read or deleted a file, and MITM_Logger imposes no retention on it.
+
+### How a Consumer knows a journal is final
+
+A Consumer, or an external tool that compresses or moves journals, needs to know when the writer has stopped appending to a Journal_File. The rule is explicit:
+
+- A Journal_File is **final** when the Journal_Directory holds a Journal_File with a later 26-character timestamp in its name, or when the file ends with a Journal_Closing_Line. The writer appends nothing to a final file. Any such file may be read to its end, compressed, moved, or deleted.
+- The **newest** Journal_File without a closing line is **not final**. A running process may still append to it, or its process was killed and no later run has started. A later run's new file makes it final.
+- The closing line is `#closed ` followed by the reason and an LF byte. The reason is `rotation` (built-in rotation), `sighup` (SIGHUP), or `shutdown` (Graceful_Shutdown). The writer appends it in one write, as the last bytes of the file, before it creates the replacement file. No closing line is written after a kill or a power loss, or to a file the writer replaced after a failed append. If the closing append fails, the writer logs it and goes on, and the newer file alone makes the old one final.
+- A line that begins with `#` is never a Journal_Line, so a Consumer skips it. The newest file of a run that was shut down gracefully ends with `#closed shutdown`, which distinguishes a stopped run from an idle one.
+
+**Rename then SIGHUP can race.** A tool such as logrotate renames the current journal and then sends SIGHUP. The writer holds the file open, so until it handles SIGHUP it keeps appending to the renamed file. The rename is therefore not the signal. The closing line, or the existence of a newer Journal_File, is. A tool should compress or move only files that are final, for example by compressing on the next rotation cycle (`delaycompress` in logrotate) or by checking for the closing line first.
+
+An example of a journal closed by built-in rotation, and therefore final:
+
+```text
+ready/api.example.com/http/20260101/12/00/20260101T120012.482913706Z_0123456789abcdef0123456789abcdef-0000000000000003.yaml
+ready/api.example.com/http/20260101/12/01/20260101T120107.101010101Z_0123456789abcdef0123456789abcdef-0000000000000004.yaml
+#closed rotation
+```
+
+The rules for readers, with more examples, are in [spool-format.md](../.kiro/steering/project/spool-format.md). This section is designed, not built: it follows Requirement 9 criteria 18 and 19 of the spool spec and the "Journal task" and "Consumer contract for Journal_Files" sections of its design.
 
 A Landing_Manifest, one per Batch in `tmp/`, lists every path the Batch has moved or is about to move into the Ready_Area. The failure cleanup and the startup collection both read it.
 
@@ -102,7 +123,7 @@ The design keeps the Ready_Area valid after an abrupt kill and after a power los
 - For a connection that is still open when the process is killed, a Record with sequence number n greater than 0 implies that sequence number n minus 1 is present in the same or an earlier Batch_File.
 - Startup performs no recovery beyond the collection and the Tmp_Area sweep described above.
 
-After a Graceful_Shutdown, every open Batch is finalized and every Journal_Line of a file this process moved is appended.
+After a Graceful_Shutdown, every open Batch is finalized, every Journal_Line of a file this process moved is appended, and the newest Journal_File ends with `#closed shutdown`.
 
 ## What a Consumer can rely on
 
@@ -110,7 +131,7 @@ After a Graceful_Shutdown, every open Batch is finalized and every Journal_Line 
 - A Consumer reads with any YAML 1.2 parser and needs no knowledge of MITM_Logger internals. See [record-format.md](record-format.md).
 - A Consumer may delete files and directories, and may delete a Time_Bucket after its grace period. MITM_Logger continues whether or not a Consumer runs, however many files accumulate, and recreates a directory that was removed, unless its Time_Bucket is sealed.
 - A Consumer must tolerate gaps: a tracking identifier may appear with later sequence numbers and none of the earlier ones, because a Batch failed to write.
-- A Consumer ignores trailing bytes without an LF at the end of the newest Journal_File.
+- A Consumer ignores trailing bytes without an LF at the end of the newest Journal_File, skips lines that begin with `#`, and treats a Journal_File as final only under the rule in "How a Consumer knows a journal is final".
 - Each Record is written once, in one Batch_File, and no Record_Identifier or Batch_Identifier repeats, even after the Consumer deletes the original or the proxy restarts.
 
 ## Settings
