@@ -13,3 +13,4 @@ mitm-record.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+saphyr.workspace = true

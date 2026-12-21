@@ -68,3 +68,5 @@ libc = "0.2"
 proptest = "1.12"
 tempfile = "3.27"
 cargo_metadata = "0.23"
+# Test-only YAML 1.2 reader (core schema) for mitm-spool; it pulls in saphyr-parser.
+saphyr = "0.4.1"

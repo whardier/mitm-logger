@@ -224,7 +224,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
   - Ensure all tests pass, ask the user if questions arise.
 
 
-- [ ] 5. Spool configuration, layout, identifiers, and the YAML emitter
+- [x] 5. Spool configuration, layout, identifiers, and the YAML emitter
   - [x] 5.1 Create the `mitm-spool` crate skeleton and `config.rs`
     - Manifest: `mitm-record.workspace = true` and `mitm-ports.workspace = true`; add `mitm-record` and `mitm-spool` to `[workspace.dependencies]` here, by path
     - `lib.rs`: `#![forbid(unsafe_code)]`, the lint block, and `pub mod` for every module of the design's crate layout (`config`, `layout`, `yaml`, `element`, `compress`, `batch`, `landing`, `spill`, `journal`, `startup`, `task`, `error`), each a doc-only file except `config.rs` and `yaml/mod.rs` with `yaml/scalar.rs`
@@ -244,7 +244,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - For any host, Record kind, and Finalize_Time, the Time_Bucket path has the UTC fields zero-padded, the kind directory matches the Record kind, the Payload_Directory is `ready/<host-dir>/payload`, and the Host_Directory does not depend on the port of any URL
     - **Property 1: Ready_Area paths have the defined shape**
     - **Validates: Requirements 1.3, 1.4, 1.5, 3.1, 8.9**
-  - [~] 5.5 Write the Property 2 test in `crates/mitm-spool/tests/prop_layout.rs`
+  - [x] 5.5 Write the Property 2 test in `crates/mitm-spool/tests/prop_layout.rs`
     - For any two different byte strings (arbitrary bytes, not only UTF-8), through `host_dir_name_bytes`, the names differ; each name uses only `[a-z0-9._-]`, is not `.` or `..`, has no `/`, equals the host for a Plain_DNS_Name, starts with `_` otherwise, and is at most 255 bytes for a host of at most 64 bytes; add fixed cases for `[::1]`, `[2001:db8::1]`, `::1`, the empty host, and a 300-byte host (too long, so no directory)
     - **Property 2: Host directory names are safe and injective**
     - **Validates: Requirements 1.6, 1.7, 1.8, 1.9**
@@ -271,16 +271,16 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Declare no new dependency here: `mitm-testkit` and `tracing-subscriber` are added by task 8.8, where code first uses them
     - Generators build valid Records directly with no `prop_assume!`
     - _Requirements: 11.1, 5.11, 5.12_
-  - [~] 6.2 Write the strict reader `support/yaml12_strict.rs` and its tests in `tests/yaml12_strict.rs`
+  - [x] 6.2 Write the strict reader `support/yaml12_strict.rs` and its tests in `tests/yaml12_strict.rs`
     - Reads exactly the subset of the design: `---` markers, block mappings and sequences with two-space indentation, double-quoted scalars with exactly the escape table, plain decimal integers in range, plain `true` and `false`, and plain lowercase keys of 1 to 64 characters outside the excluded list; returns the common `YamlTree` or an error with the line number
     - Rejects a directive, tag, anchor, alias, flow collection, null or `~`, comment, single-quoted or plain string value, escape outside the table, duplicate key, excluded or non-lowercase key, tab, byte order mark, out-of-range, signed, or non-decimal integer, and wrong indentation
     - Tests: one accepted example per construct, one rejected input per item of that list, and every Batch_File the emitter produces for the synthetic Records is accepted
     - _Requirements: 5.1, 5.3, 5.4, 5.5, 11.2_
-  - [~] 6.3 Write the `saphyr` reader `support/yaml12_saphyr.rs`
+  - [x] 6.3 Write the `saphyr` reader `support/yaml12_saphyr.rs`
     - Add `saphyr` (and `saphyr-parser` if it is a separate crate) to `[workspace.dependencies]` and to the `[dev-dependencies]` of `mitm-spool` in this task, pinned after checking the current version
     - Load a multi-document stream and convert to the common `YamlTree`, resolving plain scalars with the YAML 1.2 core schema; run `cargo tree` to confirm no Denied_Crate and that `saphyr` is a dev-dependency only
     - _Requirements: 5.7, 11.2_
-  - [~] 6.4 Implement `support/decode.rs`: `YamlTree` to `Record`
+  - [x] 6.4 Implement `support/decode.rs`: `YamlTree` to `Record`
     - Reads every kind, decodes `text` and `payload` per their label, reads `host` as a string or labelled base64 and builds it with `NormalizedHost::from_normalized`, and reads `file` payloads through a caller-supplied function that returns the Payload_File bytes
     - _Requirements: 5.7, 5.12, 8.4_
   - [~] 6.5 Write the escape-table test in `crates/mitm-spool/tests/escape_table.rs`
