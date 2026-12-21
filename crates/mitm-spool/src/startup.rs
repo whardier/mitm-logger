@@ -2,7 +2,8 @@
 //!
 //! The steps are those of "Startup sequence" in design.md, up to and including the first
 //! Journal_File: the Spool directory, the advisory lock, the `tmp`, `ready`, and `journal`
-//! directories, the same-filesystem check, the check file, the Landing_Manifest collection
+//! directories, the same-filesystem check, the check file, the flush of the Spool directory
+//! (and of its parent when startup created the Spool), the Landing_Manifest collection
 //! (Requirement 9 criterion 13), the Staging_File sweep (Requirement 2 criterion 14), and the
 //! journal task with its first file. Nothing here lists a Ready_Area directory or reads a
 //! Journal_File (Requirement 10 criterion 9).
@@ -74,7 +75,7 @@ where
     let journal_dir = spool.join(JOURNAL_DIR);
 
     // Step 1: the Spool itself. Only this last component is created, never a parent.
-    ensure_dir(fs.as_ref(), spool).await?;
+    let spool_created = ensure_dir(fs.as_ref(), spool).await?;
 
     // Step 2: the lock, before anything else is created or changed in the Spool.
     let lock_path = spool.join(LOCK_FILE);
@@ -104,6 +105,11 @@ where
     // Step 5: the check file.
     check_file(fs.as_ref(), &tmp.join(check_name(ids.run()))).await?;
 
+    // Step 5b: make the entries startup created durable. A Time_Bucket flush chain stops at
+    // the highest directory its Batch created (Requirement 10 criterion 6), so without this a
+    // power loss could revert `ready` itself, and every file landed beneath it.
+    sync_startup_entries(fs.as_ref(), spool, spool_created).await?;
+
     // Step 6: delete what the Landing_Manifests of earlier runs name.
     let unfinished = collect_manifests(fs.as_ref(), spool, &tmp).await;
 
@@ -131,20 +137,46 @@ fn io_error(path: &Path, source: io::Error) -> StartupError {
     }
 }
 
+/// Flushes the Spool directory, which holds the entries `tmp`, `ready`, `journal`, and `lock`,
+/// and, when startup created the Spool directory itself, its parent, which holds the Spool's
+/// entry. A failure names the directory that could not be flushed.
+async fn sync_startup_entries<F: FileSystem>(
+    fs: &F,
+    spool: &Path,
+    spool_created: bool,
+) -> Result<(), StartupError> {
+    fs.sync_dir(spool)
+        .await
+        .map_err(|error| io_error(spool, error))?;
+    if spool_created {
+        // A relative Spool path has an empty parent, which is the current directory.
+        let parent = match spool.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent,
+            Some(_) => Path::new("."),
+            None => spool,
+        };
+        fs.sync_dir(parent)
+            .await
+            .map_err(|error| io_error(parent, error))?;
+    }
+    Ok(())
+}
+
 /// Creates `path` with mode 0700 when it is missing, and confirms that it is a directory.
-/// A missing parent is reported by name and is never created.
-async fn ensure_dir<F: FileSystem>(fs: &F, path: &Path) -> Result<(), StartupError> {
-    match fs.create_dir(path, DIR_MODE).await {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+/// Returns whether this call created it. A missing parent is reported by name and is never
+/// created.
+async fn ensure_dir<F: FileSystem>(fs: &F, path: &Path) -> Result<bool, StartupError> {
+    let created = match fs.create_dir(path, DIR_MODE).await {
+        Ok(()) => true,
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => false,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let parent = path.parent().unwrap_or(path);
             return Err(io_error(parent, error));
         }
         Err(error) => return Err(io_error(path, error)),
-    }
+    };
     match fs.metadata(path).await {
-        Ok(Some(meta)) if meta.kind == FileKind::Directory => Ok(()),
+        Ok(Some(meta)) if meta.kind == FileKind::Directory => Ok(created),
         Ok(Some(_)) => Err(io_error(
             path,
             io::Error::new(io::ErrorKind::NotADirectory, "not a directory"),
@@ -422,6 +454,55 @@ mod tests {
         // Only the Spool directory itself may precede the lock.
         assert_eq!(&ops[..lock_at], [Op::CreateDir, Op::Metadata]);
         started.journal.shutdown().await;
+    }
+
+    fn sync_dir_paths(fs: &MemFs) -> Vec<PathBuf> {
+        fs.calls()
+            .into_iter()
+            .filter(|call| call.op == Op::SyncDir)
+            .map(|call| call.path)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn startup_flushes_the_spool_and_its_parent_after_creating_everything() {
+        let fs = MemFs::new();
+        let started = run(&fs).await.unwrap().unwrap();
+        let ops = fs.ops();
+        let lock_at = ops
+            .iter()
+            .position(|op| *op == Op::TryLockExclusive)
+            .unwrap();
+        let first_sync = ops.iter().position(|op| *op == Op::SyncDir).unwrap();
+        let last_create_dir = ops.iter().rposition(|op| *op == Op::CreateDir).unwrap();
+        let check_removed = ops.iter().position(|op| *op == Op::RemoveFile).unwrap();
+        assert!(lock_at < last_create_dir);
+        assert!(last_create_dir < first_sync);
+        assert!(check_removed < first_sync);
+        // The Spool directory first, then its parent, because startup created the Spool.
+        assert_eq!(sync_dir_paths(&fs), [spool(), PathBuf::from("/")]);
+        started.journal.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn an_existing_spool_directory_is_flushed_without_its_parent() {
+        let fs = MemFs::new();
+        fs.create_dir_all(Path::new("/spool"), 0o700).await.unwrap();
+        let started = run(&fs).await.unwrap().unwrap();
+        assert_eq!(sync_dir_paths(&fs), [spool()]);
+        started.journal.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_failed_flush_is_a_startup_error_naming_the_directory() {
+        for (nth, expected) in [(1, "/spool"), (2, "/")] {
+            let fs = MemFs::new();
+            fs.fail_on(Op::SyncDir, nth);
+            let StartupError::Io { path, .. } = failure(run(&fs).await) else {
+                panic!("{nth}: expected Io");
+            };
+            assert_eq!(path, PathBuf::from(expected), "{nth}");
+        }
     }
 
     #[tokio::test]

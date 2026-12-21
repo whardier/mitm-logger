@@ -582,6 +582,10 @@ impl FileSystem for MemFs {
         self.pre(Op::SyncDir, path, None);
         let mut state = self.lock();
         state.begin(Op::SyncDir, path, None)?;
+        // The root is implicit and always present, and its entries are always durable.
+        if path == Path::new("/") {
+            return Ok(());
+        }
         match state.entries.get(path) {
             Some(Entry::Dir { .. }) => {
                 state.sync_children(path);

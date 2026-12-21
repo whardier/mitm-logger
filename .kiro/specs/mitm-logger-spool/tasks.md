@@ -450,7 +450,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - For any set of existing Journal_File names, any clock reading (including one earlier than existing names), and any sequence of rotations and SIGHUP requests, each new Journal_File's name is the 26-character timestamp, `_`, the pid, and `.log`, and sorts byte-wise after every name that existed when it was created; the writer appends only to files it created, only to the newest of them, and leaves every earlier file unchanged
     - **Property 27: Journal_File names sort in creation order**
     - **Validates: Requirements 9.1, 9.2, 9.3, 9.7, 9.9**
-  - [~]* 11.22 Smoke-test the writer on a multi-thread runtime in `crates/mitm-spool/tests/examples_runtime.rs`
+  - [x]* 11.22 Smoke-test the writer on a multi-thread runtime in `crates/mitm-spool/tests/examples_runtime.rs`
     - Run one mixed workload under `#[tokio::test(flavor = "multi_thread")]` with `MemFs` and `FakeClock` and check the same tree invariants as the example tests; the design's properties use `current_thread`
     - _Requirements: 4.1, 4.7_
   - [x] 11.23 Write the Property 29 test in `crates/mitm-spool/tests/prop_journal.rs`

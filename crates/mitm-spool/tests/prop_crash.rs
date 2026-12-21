@@ -196,6 +196,10 @@ struct Facts {
     unjournaled_collected: usize,
     /// Crash images whose Ready_Area held a file, which shows the sweep checks something.
     nonempty_ready: usize,
+    /// Files that the run without a kill landed in the Ready_Area.
+    landed: usize,
+    /// Landed files that the `PowerLoss` image at the end of that run kept.
+    kept_at_end: usize,
 }
 
 /// Property 23 for one kill point.
@@ -300,7 +304,7 @@ fn check_process_kill(
         .count();
     Ok(Facts {
         unjournaled_collected,
-        nonempty_ready: 0,
+        ..Facts::default()
     })
 }
 
@@ -354,10 +358,9 @@ fn check_power_loss(
 }
 
 /// The Spool of an earlier run that started and shut down, as a `Process` crash image whose
-/// every entry counts as durable. A `PowerLoss` image of a run on it keeps the three working
-/// directories, so the files that the run lands can survive. On an empty `MemFs` they cannot:
-/// startup creates `ready` and never flushes the Spool directory, so a power loss reverts the
-/// whole Ready_Area and the sweep would see no file to check.
+/// every entry counts as durable. It is the second form of the Property 24 sweep, next to the
+/// sweep on an empty `MemFs`: startup flushes the Spool directory, so the files that a run
+/// lands survive a power loss in both forms.
 fn seed_spool(workload: &Workload) -> Outcome {
     let start_only = Workload {
         config: workload.config.clone(),
@@ -399,9 +402,26 @@ fn sweep(workload: &Workload, kind: CrashKind, seeded: bool) -> Result<(usize, F
     let reference_files = ready_files(&reference.fs);
     let mut failure = None;
     let mut points = 0;
-    let mut total = Facts::default();
+    let mut total = Facts {
+        landed: reference_files.len(),
+        ..Facts::default()
+    };
+    let end = reference.calls.len();
     let mut visit = |n: usize, outcome: &Outcome, image: MemFs| {
         points += 1;
+        // A run that was not cut short and then lost power keeps every file it landed: startup
+        // and every landing flushed the directories that hold them.
+        if kind == CrashKind::PowerLoss && n == end {
+            let kept = ready_files(&image);
+            total.kept_at_end = kept.len();
+            if failure.is_none() && kept != reference_files {
+                failure = Some(format!(
+                    "n={n}: a power loss after a graceful run kept {:?}, the run landed {:?}",
+                    kept.keys().collect::<Vec<_>>(),
+                    reference_files.keys().collect::<Vec<_>>()
+                ));
+            }
+        }
         if !ready_files(&image).is_empty() {
             total.nonempty_ready += 1;
         }
@@ -489,7 +509,28 @@ fn power_loss_images_hold_landed_files() {
             facts.nonempty_ready > 0,
             "no power-loss image held a Ready_Area file"
         );
-        sweep(&workload, CrashKind::PowerLoss, false).unwrap();
+        assert!(facts.landed > 0);
+        assert_eq!(facts.kept_at_end, facts.landed);
+    }
+}
+
+/// Startup flushes the Spool directory, so a power loss on an empty `MemFs` keeps landed
+/// files after a graceful run, and some earlier kill points keep files too.
+#[test]
+fn power_loss_on_an_empty_memfs_keeps_landed_files() {
+    for compression in [false, true] {
+        let workload = fixed_workload(compression);
+        let (points, facts) = sweep(&workload, CrashKind::PowerLoss, false).unwrap();
+        assert!(points > 20, "only {points} kill points");
+        assert!(facts.landed > 0, "the run landed no file");
+        assert_eq!(
+            facts.kept_at_end, facts.landed,
+            "a graceful run lost files to a power loss"
+        );
+        assert!(
+            facts.nonempty_ready > 1,
+            "only the graceful-end image held a Ready_Area file"
+        );
     }
 }
 
@@ -510,8 +551,11 @@ proptest! {
     /// **Validates: Requirements 9.15, 10.6, 10.8, 10.9**
     #[test]
     fn a_power_loss_at_any_call_leaves_complete_files(workload in workloads()) {
-        let (points, _) = sweep(&workload, CrashKind::PowerLoss, true).map_err(fail)?;
+        let (points, facts) = sweep(&workload, CrashKind::PowerLoss, true).map_err(fail)?;
         prop_assert!(points > 0);
-        sweep(&workload, CrashKind::PowerLoss, false).map_err(fail)?;
+        prop_assert_eq!(facts.kept_at_end, facts.landed);
+        let (_, facts) = sweep(&workload, CrashKind::PowerLoss, false).map_err(fail)?;
+        prop_assert_eq!(facts.kept_at_end, facts.landed);
+        prop_assert!(facts.landed == 0 || facts.nonempty_ready > 0);
     }
 }

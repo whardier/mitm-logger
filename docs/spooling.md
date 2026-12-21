@@ -151,7 +151,7 @@ A captured payload up to the Inline_Payload_Limit (1 MiB by default) is written 
 
 ## Startup
 
-At startup the Spool_Writer, in order: creates the Spool, `tmp`, `ready`, and `journal` directories with mode 0700 when missing (never a directory above the Spool path); takes the advisory lock on `<spool>/lock` and fails when another process holds it; checks that `tmp` and `ready` share a filesystem; creates and deletes a check file; deletes every Ready_Area file that a Landing_Manifest names; deletes every Staging_File in `tmp/`; and creates the first Journal_File. Staging_Files left by an earlier process are never completed or moved. A startup failure exits with status 1 before any listener starts. The writer does not scan the Ready_Area.
+At startup the Spool_Writer, in order: creates the Spool, `tmp`, `ready`, and `journal` directories with mode 0700 when missing (never a directory above the Spool path); takes the advisory lock on `<spool>/lock` and fails when another process holds it; checks that `tmp` and `ready` share a filesystem; creates and deletes a check file; flushes the Spool directory, and its parent when startup created the Spool, so that a power loss cannot revert `tmp`, `ready`, `journal`, or `lock`; deletes every Ready_Area file that a Landing_Manifest names; deletes every Staging_File in `tmp/`; and creates the first Journal_File. Staging_Files left by an earlier process are never completed or moved. A startup failure exits with status 1 before any listener starts. The writer does not scan the Ready_Area.
 
 ## Durability
 

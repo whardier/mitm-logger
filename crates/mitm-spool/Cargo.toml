@@ -23,5 +23,5 @@ mitm-testkit.workspace = true
 proptest.workspace = true
 saphyr.workspace = true
 tracing-subscriber.workspace = true
-tokio = { workspace = true, features = ["rt", "sync", "macros"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "macros"] }
 mitm-spool = { workspace = true, features = ["test-support"] }
