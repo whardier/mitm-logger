@@ -478,13 +478,13 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Handle SIGHUP with `tokio::signal::unix` outside the shutdown signals and call `rotate_journal`, without starting a shutdown
     - README step: describe `run` with a Spool path (journal file, directories, SIGHUP and the newer Journal_File that acknowledges it, shutdown), and run it to confirm the files and the exit status
     - _Requirements: 2.11, 2.17, 4.5, 9.1, 9.9, 9.16_
-  - [~] 13.3 Write `crates/mitm-logger/tests/spool_settings.rs`
+  - [-] 13.3 Write `crates/mitm-logger/tests/spool_settings.rs`
     - Run the binary with each invalid spool setting from a flag and from the Config_File (exit 2, the message names the setting and the value, no CA load, no file created), with an unusable Spool path (a file in its place: exit 1, path and cause in the message), and with a relative Spool path (exit 2)
     - _Requirements: 4.12, 4.15, 2.13_
-  - [~] 13.4 Write `crates/mitm-logger/tests/spool_run.rs`
+  - [-] 13.4 Write `crates/mitm-logger/tests/spool_run.rs`
     - Start `run` with a Spool path, check the directories, the lock, and the first Journal_File with a name that sorts and ends in `_<pid>.log`, rename the first Journal_File and check that later Journal_Lines still reach it, send SIGHUP and check a second Journal_File with a later timestamp and that the first receives nothing more, send SIGTERM and check an empty Tmp_Area and exit 0; start a second process on the same Spool and check it exits non-zero without creating anything
     - _Requirements: 2.15, 7.7, 9.1, 9.9, 9.16, 11.10_
-  - [~] 13.5 Write `crates/mitm-logger/tests/spool_crash.rs`
+  - [-] 13.5 Write `crates/mitm-logger/tests/spool_crash.rs`
     - The test binary re-executes itself as a child with an environment variable that selects a kill point (before and after the Payload_File rename, before and after the Batch_File rename, and between the rename and the Journal_Line append); the child runs the Spool_Writer on `RealFileSystem` in a `tempfile` directory through a wrapper `FileSystem` that prints a kill-point marker and blocks on the selected call; the parent reads the marker and kills the child with `Child::kill` (SIGKILL)
     - The parent then starts a new Spool_Writer on the directory and checks Requirement 10 criteria 1 to 4, that the Batch_File and its Payload_Files are gone after `kill_between_rename_and_journal_line`, that the earlier Journal_File is byte for byte unchanged, and that the new Journal_File name sorts after it; add `next_run_journal_sorts_after_killed_run`, which kills the child with the Journal_File open and checks that the next run creates a Journal_File that sorts after the newest Journal_File of the killed run
     - The wrapper `FileSystem` forwards every method and associated type to `RealFileSystem`
