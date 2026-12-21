@@ -10,7 +10,12 @@ repository.workspace = true
 [dependencies]
 mitm-ports.workspace = true
 mitm-record.workspace = true
+tokio = { workspace = true, features = ["rt", "sync"] }
+tracing.workspace = true
+zstd.workspace = true
 
 [dev-dependencies]
+mitm-testkit.workspace = true
 proptest.workspace = true
 saphyr.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "macros"] }

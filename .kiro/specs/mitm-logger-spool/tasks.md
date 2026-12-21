@@ -300,13 +300,13 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 8. The Spool_Writer
-  - [~] 8.1 Implement `error.rs` and `compress.rs`
+  - [x] 8.1 Implement `error.rs` and `compress.rs`
     - `error.rs`: `StartupError` (`AlreadyRunning`, `CrossDevice`, `CheckFile`, `Journal`, `Io` with path and cause) and `BatchFailure` for logging, both with hand-written `Display` and `Error`
     - `compress.rs`: `FrameWriter` over `zstd::stream::raw::Encoder` with level 3, `WindowLog` 23, checksum on, no dictionary, a flush after every Element, and `finish`
     - Add `zstd` to `[workspace.dependencies]` (`default-features = false`) and to `mitm-spool`; run `cargo tree`, check for Denied_Crates, and confirm the static link of `zstd-sys` builds on this machine (the four-runner check is the CI run of task 12)
     - Unit tests: output after each `element` call holds every input byte so far (Requirement 4 criterion 14), the frame decodes with `zstd::stream::decode_all`, and the frame header window is at most 8 MiB
     - _Requirements: 4.14, 6.1, 6.2_
-  - [~] 8.2 Implement `journal.rs`
+  - [x] 8.2 Implement `journal.rs`
     - Add `tokio` (`rt`, `sync`, `macros`) and `tracing` to the `mitm-spool` manifest in this task
     - The journal task and its messages (`Manifest`, `Journal`, `DropManifest`, rotate, shutdown) with reply channels; Journal_File naming through `Clock::now` with the "latest plus 1 ns" rule over `read_dir`; creation with `create_new` mode `0o600`; one `write_all` per complete line; rotation at 64 MiB or one hour of `Clock::monotonic` when enabled; SIGHUP rotation; the retry on a new Journal_File and the failed reply; Landing_Manifest files in the Tmp_Area (`create_new` on the first line, one `write_all` per line, no sync, removed by `DropManifest`)
     - Hold the newest Journal_File's `WritableFile` open and append through it, never by path, so an external rename does not redirect the appends
@@ -314,7 +314,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Never `sync_all` a Journal_File, and append only to files created in this run
     - Unit tests: the handle of a Journal_File is dropped before the replacement's `create_new` in the call log, and nothing is written to any Journal_File but the newest one the writer created
     - _Requirements: 7.3, 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 9.9, 9.10, 9.11, 9.12, 9.19_
-  - [~] 8.3 Implement `batch.rs`
+  - [x] 8.3 Implement `batch.rs`
     - `OpenBatch`: Batch_Open_Time (raised to the key's previous one), Batch_Identifier, `create_new` of `tmp/batch_<run>_<counter>.tmp` mode `0o600`, Element write through `to_node`, `write_document`, and the `FrameWriter` when compressing, the Element count and the uncompressed byte count, and the triggers in the order of Requirement 4 criterion 6 (batching disabled, record limit, byte limit, closing Record); the age deadline in monotonic time
     - An Element larger than the byte limit is written whole
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.6, 4.8, 4.13, 4.14, 1.19, 6.3_
@@ -323,11 +323,11 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - The one failure path ("Failing a Batch"): delete the Tmp_Area file, the Ready_Area files named by the manifest, the Spill_Files, and the manifest, log `batch_id`, `elements`, and `cause`, clear the open Batch
     - A host directory name over 255 bytes creates no directory and fails the Batch
     - _Requirements: 1.18, 2.1, 2.2, 2.3, 2.4, 2.5, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 4.7, 6.2, 6.6, 9.11, 9.12, 10.5, 10.6, 1.9_
-  - [~] 8.5 Implement `spill.rs`
+  - [x] 8.5 Implement `spill.rs`
     - `SpillFile` with `write_all`, `finish` (`sync_all`, close, return `Payload::Spilled`), and `discard`; Spill_File creation in the Tmp_Area with mode `0o600`
     - The payload move of the append step: manifest line first, missing `ready/<host-dir>` and `payload` directories with `create_dir` mode `0o700`, `rename_no_replace` to `<record-id>_<tag>.bin`, `sync_dir` of the Payload_Directory and the parent of the highest directory created; on failure delete the Payload_Files already moved for that Record and drop the Record
     - _Requirements: 1.19, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.9, 10.7_
-  - [~] 8.6 Implement `startup.rs`
+  - [x] 8.6 Implement `startup.rs`
     - The nine steps of the design: Spool `create_dir` (no parent creation) and directory check, the advisory lock before any other change, `tmp`, `ready`, and `journal`, the same-device comparison, the check file (`create_new`, write, `sync_all`, remove), the Landing_Manifest collection (`read_dir` of the Tmp_Area only, complete well-formed lines only, `NotFound` ignored), the Staging_File sweep (only names of the grammar, a failed delete logged and skipped), and the first Journal_File
     - When the config is `None`, no Port call at all
     - _Requirements: 1.1, 2.11, 2.12, 2.13, 2.14, 2.15, 2.16, 2.17, 7.4, 7.5, 9.1, 9.13, 10.9_
