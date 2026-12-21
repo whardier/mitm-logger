@@ -299,7 +299,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 8. The Spool_Writer
+- [x] 8. The Spool_Writer
   - [x] 8.1 Implement `error.rs` and `compress.rs`
     - `error.rs`: `StartupError` (`AlreadyRunning`, `CrossDevice`, `CheckFile`, `Journal`, `Io` with path and cause) and `BatchFailure` for logging, both with hand-written `Display` and `Error`
     - `compress.rs`: `FrameWriter` over `zstd::stream::raw::Encoder` with level 3, `WindowLog` 23, checksum on, no dictionary, a flush after every Element, and `finish`
@@ -318,7 +318,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - `OpenBatch`: Batch_Open_Time (raised to the key's previous one), Batch_Identifier, `create_new` of `tmp/batch_<run>_<counter>.tmp` mode `0o600`, Element write through `to_node`, `write_document`, and the `FrameWriter` when compressing, the Element count and the uncompressed byte count, and the triggers in the order of Requirement 4 criterion 6 (batching disabled, record limit, byte limit, closing Record); the age deadline in monotonic time
     - An Element larger than the byte limit is written whole
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.6, 4.8, 4.13, 4.14, 1.19, 6.3_
-  - [~] 8.4 Implement `landing.rs`
+  - [x] 8.4 Implement `landing.rs`
     - The landing steps of the design: finish the frame, `sync_all`, manifest line, Finalize_Time selection (non-decreasing within the run through a shared `Mutex`, the 1-second reselection rule, a clock reading directly before each `create_dir` or rename), top-down `create_dir` mode `0o700` treating `AlreadyExists` as present, `rename_no_replace` with at most 3 attempts and the `NotFound` retry, the `sync_dir` flushes of Requirement 10 criterion 6, the Journal_Line, and the Spill_File cleanup
     - The one failure path ("Failing a Batch"): delete the Tmp_Area file, the Ready_Area files named by the manifest, the Spill_Files, and the manifest, log `batch_id`, `elements`, and `cause`, clear the open Batch
     - A host directory name over 255 bytes creates no directory and fails the Batch
@@ -331,13 +331,13 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - The nine steps of the design: Spool `create_dir` (no parent creation) and directory check, the advisory lock before any other change, `tmp`, `ready`, and `journal`, the same-device comparison, the check file (`create_new`, write, `sync_all`, remove), the Landing_Manifest collection (`read_dir` of the Tmp_Area only, complete well-formed lines only, `NotFound` ignored), the Staging_File sweep (only names of the grammar, a failed delete logged and skipped), and the first Journal_File
     - When the config is `None`, no Port call at all
     - _Requirements: 1.1, 2.11, 2.12, 2.13, 2.14, 2.15, 2.16, 2.17, 7.4, 7.5, 9.1, 9.13, 10.9_
-  - [~] 8.7 Implement `task.rs` and the public API in `lib.rs`
+  - [x] 8.7 Implement `task.rs` and the public API in `lib.rs`
     - `SpoolHandle` (`append`, `create_spill`, `rotate_journal`, `shutdown`, and `flush_for_test` behind the `test-support` feature), `SpoolWriter::start`, the dispatcher, and one Batch_Key task per key that loops on its channel and `Clock::sleep` until the age deadline and finishes each landing before the next Record
     - A per-connection key's task ends after its closing Record's Batch lands; shutdown appends pending Records, finalizes every open Batch, lands or fails each, and appends every Journal_Line before the handle's `shutdown` returns
     - `[features] test-support = []` and the self dev-dependency of the design's "Dependency rules"; if `cargo xtask check` rejects the self-edge, make `flush_for_test` a `#[doc(hidden)]` public method and record that in `design.md`
     - A closed channel makes `append` log and drop the Record
     - _Requirements: 2.8, 2.9, 2.17, 4.1, 4.4, 4.5, 4.7, 7.7, 9.4, 9.16_
-  - [~] 8.8 Implement the test harness in `tests/support/`
+  - [x] 8.8 Implement the test harness in `tests/support/`
     - `log_capture.rs`: add `tracing-subscriber.workspace = true` and `mitm-testkit.workspace = true` to the `[dev-dependencies]` of `mitm-spool` here; a fmt subscriber writing to a shared buffer, run with `tracing::subscriber::with_default` around a `current_thread` runtime
     - `workload.rs`: build a `MemFs`, a `FakeClock`, an `IdGenerator`, and a `SpoolConfig`; run a generated list of steps (append Record, create and finish a spill payload, advance the clock, advance wall only, rotate the journal, rename the current Journal_File as an external tool would, remove a Journal_File, shutdown) through `SpoolHandle` and `flush_for_test`; return the tree, the call log, and the log text
     - `crash.rs`: sweep a workload over every call index with `freeze_after` and `crash_image`, restart a `SpoolWriter` on the image, and read every Ready_Area file back through the two readers and the decoder

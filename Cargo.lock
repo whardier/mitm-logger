@@ -677,11 +677,13 @@ version = "0.1.0"
 dependencies = [
  "mitm-ports",
  "mitm-record",
+ "mitm-spool",
  "mitm-testkit",
  "proptest",
  "saphyr",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "zstd",
 ]
 

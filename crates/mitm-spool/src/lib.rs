@@ -32,3 +32,5 @@ pub mod yaml;
 pub use layout::{LayoutError, ReadyPath, host_dir_name, host_dir_name_bytes, parse_ready_path};
 
 pub use config::{RawSpoolSettings, SessionBatching, SpoolConfig, SpoolSettingError};
+pub use spill::SpillFile;
+pub use task::{SpoolHandle, SpoolWriter};

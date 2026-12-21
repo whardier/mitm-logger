@@ -7,10 +7,14 @@ publish.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# Enables `SpoolHandle::flush_for_test`. Only dev-dependencies turn it on.
+test-support = []
+
 [dependencies]
 mitm-ports.workspace = true
 mitm-record.workspace = true
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["rt", "sync", "macros"] }
 tracing.workspace = true
 zstd.workspace = true
 
@@ -18,4 +22,6 @@ zstd.workspace = true
 mitm-testkit.workspace = true
 proptest.workspace = true
 saphyr.workspace = true
+tracing-subscriber.workspace = true
 tokio = { workspace = true, features = ["rt", "sync", "macros"] }
+mitm-spool = { workspace = true, features = ["test-support"] }
