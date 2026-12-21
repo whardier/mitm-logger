@@ -193,6 +193,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247329
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797832823621
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797832937254
       }
     ],
     "3.5 Implement `record.rs`": [
@@ -200,6 +210,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247332
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797832940390
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833033074
       }
     ],
     "3.6 Write the `mitm-record` tests": [
@@ -207,6 +227,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247335
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833037816
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833205029
       }
     ],
     "4. Checkpoint - foundation amendments A6 and A7 complete": [
@@ -214,6 +244,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247338
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833208865
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833276018
       }
     ],
     "5.1 Create the `mitm-spool` crate skeleton and `config.rs`": [
@@ -714,6 +754,13 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832810262
+      }
+    ],
+    "3. The Record crate and the `xtask` change (foundation amendment A7)": [
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833205036
       }
     ]
   }

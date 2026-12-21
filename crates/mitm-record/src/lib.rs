@@ -28,7 +28,9 @@ pub mod ws;
 pub use mitm_ports::NormalizedHost;
 
 /// Deterministic byte strings for unit tests: every single byte, and short mixes of valid and
-/// invalid UTF-8. The crate cannot use `proptest` (the `record-dependencies` check of `xtask`).
+/// invalid UTF-8. Unit tests inside the crate use fixed samples; the property tests are in
+/// `tests/` and use `proptest`, which the `record-dependencies` check of `xtask` allows in
+/// `[dev-dependencies]` only.
 #[cfg(test)]
 mod test_samples {
     pub fn samples() -> Vec<Vec<u8>> {

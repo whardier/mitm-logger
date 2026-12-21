@@ -36,7 +36,7 @@ You MUST follow these rules when adding or changing code in a workspace that use
 - `domain-layering`: no domain crate depends on an Adapter crate or on `mitm-logger`.
 - `domain-source-scan`: no domain source outside `#[cfg(test)]` names a forbidden facility. The scan is textual, so `use std::{fs}` is not seen. Reviewers cover that gap, so write the full path.
 - `instant-now-only-in-clock`: only `mitm-clock` calls `Instant::now`.
-- `record-dependencies` and `spool-capture-edge`: the Record crate depends only on `bytes` and `mitm-ports`, and `mitm-spool` and `mitm-capture` never depend on each other.
+- `record-dependencies` and `spool-capture-edge`: the Record crate depends only on `bytes` and `mitm-ports` (and on `proptest` in `[dev-dependencies]`), and `mitm-spool` and `mitm-capture` never depend on each other.
 
 A Wire_Crate (here `mitm-http1`) sits outside this scheme and needs no Port. It takes bytes and returns events, and it depends on `bytes` only, so it cannot reach the clock, the filesystem, or the network at all. `domain-source-scan` does not list it. The `forbid-unsafe` and `instant-now-only-in-clock` checks reach it, and `passive-parser-contract.md` states the rest.
 

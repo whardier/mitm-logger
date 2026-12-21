@@ -231,7 +231,7 @@ The macOS trust steps are untested: CI builds on macOS but does not run them. Ru
 
 ## Workspace layout
 
-Every crate has one layer. Wire crates know only bytes, the Domain_Core knows the Ports, Adapters implement Ports, and only the binary connects them. Only `mitm-http1`, `mitm-ports`, `mitm-ca`, `mitm-fs`, `mitm-clock`, `mitm-testkit`, `mitm-logger`, and `xtask` have code today. The other crates are empty placeholders until their specs are built.
+Every crate has one layer. Wire crates know only bytes, the Domain_Core knows the Ports, Adapters implement Ports, and only the binary connects them. Only `mitm-http1`, `mitm-ports`, `mitm-record`, `mitm-ca`, `mitm-fs`, `mitm-clock`, `mitm-testkit`, `mitm-logger`, and `xtask` have code today. The other crates are empty placeholders until their specs are built.
 
 | Crate | Layer | Role |
 |---|---|---|
@@ -239,7 +239,7 @@ Every crate has one layer. Wire crates know only bytes, the Domain_Core knows th
 | `mitm-http2` | Wire crate | HTTP/2 frames and HPACK passive parser |
 | `mitm-ws` | Wire crate | WebSocket frame passive parser |
 | `mitm-sse` | Wire crate | Server-Sent Events splitter |
-| `mitm-ports` | Domain core | The Port traits: clock, filesystem, transport |
+| `mitm-ports` | Domain core | The Port traits: clock, filesystem, transport, and the shared host types |
 | `mitm-record` | Domain core | Every Record type |
 | `mitm-capture` | Domain core | Capture engine |
 | `mitm-spool` | Domain core | Spool writer |

@@ -272,7 +272,8 @@ pub fn check_workspace(context: &Context) -> Vec<Violation> {
     }
 
     let dependency_graph = graph::from_metadata(metadata);
-    violations.extend(graph::check_graph(&dependency_graph, |name| {
+    let dev_only = graph::dev_only_from_metadata(metadata);
+    violations.extend(graph::check_graph(&dependency_graph, &dev_only, |name| {
         members
             .iter()
             .find(|package| package.name.as_str() == name)

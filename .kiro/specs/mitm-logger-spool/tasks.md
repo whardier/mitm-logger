@@ -190,7 +190,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Rename from the `tempfile` directory to `/dev/shm` when both exist and differ in `dev`, and skip with a printed reason otherwise
     - _Requirements: 2.2, 2.4_
 
-- [ ] 3. The Record crate and the `xtask` change (foundation amendment A7)
+- [x] 3. The Record crate and the `xtask` change (foundation amendment A7)
   - [x] 3.1 Let `mitm-record` depend on `mitm-ports`, and change `xtask` in the same task
     - `mitm-record` manifest: `mitm-ports.workspace = true`; add `mitm-record` to `[workspace.dependencies]` only when a crate first needs it (task 5.1)
     - `lib.rs`: `#![forbid(unsafe_code)]`, the lint block, `pub use mitm_ports::NormalizedHost;`, and one doc-only module file per module of the crate layout (`ids`, `text`, `payload`, `http`, `ws`, `sse`, `session`, `record`) so later tasks fill separate files
@@ -205,20 +205,20 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Add `bytes.workspace = true` to the `mitm-record` manifest in this task
     - `Text` with `from_bytes` choosing `Utf8` or `Bytes`, `Field`, `Payload`, `SpillId`, and `PayloadTag` (`req`, `res`, `payload`, `decoded`, `trailing`, `undecoded`, `late`)
     - _Requirements: 5.11, 5.12, 8.1, 8.3_
-  - [~] 3.4 Implement the Record structs in `http.rs`, `ws.rs`, `sse.rs`, and `session.rs`
+  - [x] 3.4 Implement the Record structs in `http.rs`, `ws.rs`, `sse.rs`, and `session.rs`
     - One struct per kind with exactly the keys of "Element schema, version 1", `Option` for optional keys, and the enums of the schema (`end_reason` and the others) as Rust enums
     - _Requirements: 5.2, 5.9, 5.11, 5.13_
-  - [~] 3.5 Implement `record.rs`
+  - [x] 3.5 Implement `record.rs`
     - `Record`, `RecordKind` (twelve kinds with their fixed strings), `SessionBatching`, `BatchKey`, `record_identifier`, `batch_key`, and `Record::{kind, host, capture_time, sequence, ends_batch_key, payloads}`
     - Identifier forms of Requirement 1 criteria 13 and 14, built only from `[0-9A-Za-z._-]`
     - _Requirements: 1.13, 1.14, 1.17, 4.1, 4.4, 5.2_
-  - [~] 3.6 Write the `mitm-record` tests
+  - [x] 3.6 Write the `mitm-record` tests
     - `crates/mitm-record/tests/prop_timestamp.rs`: for any time in range, `render` equals an independent computation that finds the date by counting years and months, and `parse` inverts `render`; out-of-range times are rejected (256 cases, the timestamp oracle of Property 3)
     - Unit tests: `RunId` and `GeneratedId` forms, `IdGenerator` never repeats, `record_identifier` splits at `_` into the components of its table row for all twelve kinds, `batch_key` for each kind and both Session batching modes, `ends_batch_key`
     - **Property 3 (timestamp part): Identifiers render to their defined components**
     - **Validates: Requirements 1.12, 1.13, 1.14, 1.16, 1.17**
 
-- [~] 4. Checkpoint - foundation amendments A6 and A7 complete
+- [x] 4. Checkpoint - foundation amendments A6 and A7 complete
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`
   - Check A6 and A7 in `.kiro/specs/mitm-logger-foundation/tasks.md` (the only edit to that file), and keep `README.md` and `crate-map.md` equal to the code
   - Ensure all tests pass, ask the user if questions arise.
