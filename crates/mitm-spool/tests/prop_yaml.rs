@@ -3,10 +3,30 @@
 //! **Property 19: The emitter writes only the allowed YAML**
 //!
 //! **Validates: Requirements 5.1, 5.3, 5.4, 5.5, 5.13**
+//!
+//! **Property 20: Records round-trip through their Elements**
+//!
+//! **Validates: Requirements 5.2, 5.6, 5.7, 5.9, 5.11, 5.12, 8.1, 8.4**
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 mod support;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use mitm_record::http::InterimResponse;
+use mitm_record::ids::IdGenerator;
+use mitm_record::ids::RunId;
+use mitm_record::payload::Payload;
+use mitm_record::record::{Record, RecordKind, record_identifier};
+use mitm_spool::{SpoolWriter, parse_ready_path};
+use mitm_testkit::MemFs;
+use support::crash::{check_ready_area, files_under, spool};
+use support::decode::SpillFile;
+use support::log_capture::run_captured;
+use support::records::{Synthetic, http_exchange, yaml_special_headers};
+use support::workload::{FIRST_PID, INLINE_LIMIT, config, new_clock};
 
 use mitm_spool::element::{PayloadContext, to_node};
 use mitm_spool::layout::host_dir_name;
@@ -320,4 +340,325 @@ fn the_checker_rejects_what_the_emitter_never_writes() {
     ] {
         assert!(check_stream(bad.as_bytes(), 1).is_err(), "{bad:?}");
     }
+}
+
+// ---------------------------------------------------------------------------------------
+// Property 20
+// ---------------------------------------------------------------------------------------
+
+/// Every payload of a Record, mutably, in the order of `Record::payloads`.
+fn payloads_mut(record: &mut Record) -> Vec<&mut Payload> {
+    match record {
+        Record::HttpExchange(r) => {
+            let mut out = vec![&mut r.request_body.payload];
+            if let Some(response) = &mut r.response {
+                out.push(&mut response.body.payload);
+            }
+            out
+        }
+        Record::WsMessage(r) => {
+            let mut out = vec![&mut r.payload];
+            if let Some((decoded, _)) = &mut r.decoded {
+                out.push(decoded);
+            }
+            out
+        }
+        Record::SseOpen(r) => vec![&mut r.request_body],
+        Record::SseEvent(r) => vec![&mut r.payload],
+        Record::SseClose(r) => {
+            let mut out = vec![&mut r.trailing, &mut r.late_request_body];
+            if let Some(undecoded) = &mut r.undecoded {
+                out.push(undecoded);
+            }
+            out
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Gives every spilled payload the one placeholder id that the decoder uses, since the id of a
+/// Spill_File is not part of the Element.
+fn normalize(record: &mut Record) {
+    let placeholder = SpillFile::anonymous(Vec::new()).id;
+    for payload in payloads_mut(record) {
+        if let Payload::Spilled { len, .. } = *payload {
+            *payload = Payload::Spilled {
+                spill: placeholder,
+                len,
+            };
+        }
+    }
+}
+
+/// Appends `records` through a `SpoolWriter` on a `MemFs`, with the spilled payloads written
+/// through `create_spill` in two writes, then shuts the writer down. Returns the file system
+/// and each Record as the writer received it, with the bytes of its spilled payloads.
+async fn write_through_writer(
+    records: &[Synthetic],
+    compression: bool,
+) -> Result<(MemFs, Vec<(Record, Vec<Vec<u8>>)>), String> {
+    let fs = MemFs::new();
+    let ids = Arc::new(IdGenerator::new(RunId::from_u128(1)));
+    let mut settings = config(compression);
+    // Three Records per Batch, so a Batch_File holds more than one document.
+    settings.batch_record_limit = 3;
+    let handle = SpoolWriter::start(
+        Arc::new(fs.clone()),
+        Arc::new(new_clock()),
+        Some(settings),
+        ids,
+        FIRST_PID,
+    )
+    .await
+    .map_err(|error| error.to_string())?
+    .ok_or("the writer is disabled")?;
+    let mut sent = Vec::new();
+    for synthetic in records {
+        let mut record = synthetic.record.clone();
+        let mut spilled = Vec::new();
+        let wanted: Vec<(usize, mitm_record::payload::SpillId)> = record
+            .payloads()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, (_, payload))| match payload {
+                Payload::Spilled { spill, .. } => Some((index, *spill)),
+                _ => None,
+            })
+            .collect();
+        for (index, old) in wanted {
+            let bytes = synthetic
+                .spill_bytes(old)
+                .ok_or("a spilled payload has no bytes")?
+                .to_vec();
+            let mut file = handle
+                .create_spill()
+                .await
+                .map_err(|error| error.to_string())?;
+            let (head, tail) = bytes.split_at(bytes.len() / 2);
+            file.write_all(head).await.map_err(|e| e.to_string())?;
+            file.write_all(tail).await.map_err(|e| e.to_string())?;
+            let new = file.finish().await.map_err(|e| e.to_string())?;
+            if let Some(slot) = payloads_mut(&mut record).into_iter().nth(index) {
+                *slot = new;
+            }
+            spilled.push(bytes);
+        }
+        handle.append(record.clone());
+        sent.push((record, spilled));
+    }
+    handle.shutdown().await;
+    Ok((fs, sent))
+}
+
+/// The decompressed bytes of the Batch_File at the Spool-relative path `relative`.
+fn batch_bytes(fs: &MemFs, relative: &str) -> Result<Vec<u8>, String> {
+    let bytes = fs
+        .contents(&spool().join(relative))
+        .ok_or_else(|| format!("{relative}: unreadable"))?;
+    if relative.ends_with(".zst") {
+        zstd::stream::decode_all(bytes.as_slice()).map_err(|error| error.to_string())
+    } else {
+        Ok(bytes)
+    }
+}
+
+/// The keys of a mapping tree, in order.
+fn keys(tree: &YamlTree) -> Vec<&str> {
+    match tree {
+        YamlTree::Map(entries) => entries.iter().map(|(key, _)| key.as_str()).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Checks the envelope keys of one Element (Requirement 5 criteria 2 and 9).
+fn check_envelope(tree: &YamlTree) -> Result<(), String> {
+    let all = keys(tree);
+    let head: Vec<&str> = all.iter().copied().take(6).collect();
+    if head
+        != [
+            "kind",
+            "schema_version",
+            "record_id",
+            "capture_time",
+            "session_id",
+            "host",
+        ]
+    {
+        return Err(format!("envelope keys are {head:?}"));
+    }
+    let Some(YamlTree::Str(kind)) = tree.get("kind") else {
+        return Err("kind is not a string".into());
+    };
+    let has = |key: &str| all.contains(&key);
+    let connection = kind.starts_with("ws_") || kind.starts_with("sse_");
+    let sequence = connection || kind.starts_with("session_");
+    let exchange = matches!(kind.as_str(), "http_exchange" | "ws_open" | "sse_open");
+    for (key, wanted) in [
+        ("connection_id", connection),
+        ("sequence", sequence),
+        ("exchange", exchange),
+    ] {
+        // A `session_switch` carries a `connection_id` only for a WebSocket upgrade.
+        let optional = key == "connection_id" && kind == "session_switch";
+        if has(key) != wanted && !optional {
+            return Err(format!("{kind}: key {key} present is {}", has(key)));
+        }
+    }
+    if tree.get("schema_version") != Some(&YamlTree::Int(1)) {
+        return Err("schema_version is not 1".into());
+    }
+    Ok(())
+}
+
+/// Writes `records` through the writer and checks Property 20 on the Ready_Area.
+fn check_round_trip(records: &[Synthetic], compression: bool) -> Result<(), String> {
+    let (written, log) = run_captured(write_through_writer(records, compression));
+    let (fs, sent) = written.map_err(|error| format!("{error}\n{log}"))?;
+    // Reads every Batch_File with both readers, and decodes each Element with its Payload_Files.
+    let report = check_ready_area(&fs, spool())?;
+    let expected_spills: usize = sent.iter().map(|(_, spilled)| spilled.len()).sum();
+    if report.payload_files.len() != expected_spills {
+        return Err(format!(
+            "{} Payload_Files for {expected_spills} spilled payloads",
+            report.payload_files.len()
+        ));
+    }
+    // Each Payload_File holds exactly the bytes of one spilled payload.
+    let mut want: Vec<Vec<u8>> = sent.iter().flat_map(|(_, s)| s.iter().cloned()).collect();
+    let mut have: Vec<Vec<u8>> = report
+        .payload_files
+        .iter()
+        .filter_map(|path| fs.contents(&spool().join(path)))
+        .collect();
+    want.sort();
+    have.sort();
+    if want != have {
+        return Err("a Payload_File does not hold exactly the captured bytes".into());
+    }
+    // Every Record comes back equal.
+    let mut expected: BTreeMap<String, Record> = BTreeMap::new();
+    for (record, _) in &sent {
+        let mut record = record.clone();
+        normalize(&mut record);
+        if expected
+            .insert(record_identifier(&record), record)
+            .is_some()
+        {
+            return Err("two Records share a Record_Identifier".into());
+        }
+    }
+    if report.records.len() != expected.len() {
+        return Err(format!(
+            "{} Records read back for {} written",
+            report.records.len(),
+            expected.len()
+        ));
+    }
+    for mut decoded in report.records {
+        normalize(&mut decoded);
+        let id = record_identifier(&decoded);
+        match expected.get(&id) {
+            Some(record) if *record == decoded => {}
+            Some(record) => return Err(format!("{id}: {record:?} != {decoded:?}")),
+            None => return Err(format!("{id}: not a Record that was written")),
+        }
+    }
+    // The file names, the envelope, and the equal trees of the two readers.
+    let suffix = if compression { ".yaml.zst" } else { ".yaml" };
+    for relative in &report.batch_files {
+        if !relative.ends_with(suffix) {
+            return Err(format!("{relative}: expected the extension {suffix}"));
+        }
+        if parse_ready_path(relative).is_none() {
+            return Err(format!("{relative}: not a Ready_Area path"));
+        }
+        let plain = batch_bytes(&fs, relative)?;
+        let text = std::str::from_utf8(&plain).map_err(|error| error.to_string())?;
+        let strict = yaml12_strict::parse_stream(&plain).map_err(|error| format!("{error:?}"))?;
+        let saphyr = yaml12_saphyr::parse_stream(text)?;
+        if strict != saphyr {
+            return Err(format!("{relative}: the two readers disagree"));
+        }
+        strict.iter().try_for_each(check_envelope)?;
+    }
+    if files_under(&fs, spool(), "ready").len() != report.batch_files.len() + expected_spills {
+        return Err("the Ready_Area holds a file that is not counted".into());
+    }
+    Ok(())
+}
+
+/// An `http_exchange` Record whose header lists are all `yaml_special_headers`.
+fn special_header_exchange() -> BoxedStrategy<Synthetic> {
+    (
+        http_exchange(LIMIT),
+        yaml_special_headers(),
+        yaml_special_headers(),
+        yaml_special_headers(),
+        proptest::collection::vec((100u16..200, yaml_special_headers()), 1..3),
+        proptest::bool::ANY,
+    )
+        .prop_map(
+            |(mut synthetic, request, trailers, response, interim, with_response)| {
+                if let Record::HttpExchange(exchange) = &mut synthetic.record {
+                    exchange.request_headers = request;
+                    exchange.request_trailers = Some(trailers.clone());
+                    exchange.interim_responses = Some(
+                        interim
+                            .into_iter()
+                            .map(|(status, headers)| InterimResponse { status, headers })
+                            .collect(),
+                    );
+                    if with_response && let Some(answer) = &mut exchange.response {
+                        answer.headers = response;
+                        answer.trailers = Some(trailers);
+                    }
+                }
+                synthetic
+            },
+        )
+        .boxed()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// Records of every kind written by the writer read back equal with both readers.
+    #[test]
+    fn records_round_trip_through_their_elements(
+        records in any_records(LIMIT, 1..8),
+        compression in any::<bool>(),
+    ) {
+        check_round_trip(&records, compression).map_err(TestCaseError::fail)?;
+    }
+
+    /// YAML-special header names and values come back verbatim in every header list.
+    #[test]
+    fn special_headers_round_trip_in_every_header_list(
+        records in vec(special_header_exchange(), 1..4),
+        compression in any::<bool>(),
+    ) {
+        check_round_trip(&records, compression).map_err(TestCaseError::fail)?;
+    }
+}
+
+/// Every kind is checked at least once, with a payload on each side of the limit.
+#[test]
+fn every_kind_round_trips_at_least_once() {
+    use proptest::strategy::ValueTree;
+    use proptest::test_runner::TestRunner;
+    use support::records::record_of_kind;
+    let mut runner = TestRunner::deterministic();
+    let mut records = Vec::new();
+    for kind in RecordKind::ALL {
+        records.push(
+            record_of_kind(kind, LIMIT)
+                .new_tree(&mut runner)
+                .expect("a value")
+                .current(),
+        );
+    }
+    for compression in [false, true] {
+        assert_eq!(check_round_trip(&records, compression), Ok(()));
+    }
+    assert_eq!(INLINE_LIMIT, LIMIT as u64);
 }

@@ -365,7 +365,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - `no_append_to_older_journal`: after rotation or SIGHUP, no `write_all` goes to the older Journal_File, and its handle was dropped before the new file was created
     - _Requirements: 9.17, 9.19_
 
-- [ ] 11. Correctness properties of the writer
+- [x] 11. Correctness properties of the writer
   - [x] 11.1 Write the Property 4 test in `crates/mitm-spool/tests/prop_identifiers.rs`
     - For any sequence of simulated runs on one Spool, each with its own random `RunId`, and any workload, with a simulated Consumer deleting Batch_Files between runs, no two Record_Identifiers, Batch_Identifiers, generated ids, or Staging_File names are equal when compared without regard to ASCII case, and every generated id has the form `<32 lowercase hex>-<16 lowercase hex>`
     - **Property 4: Identifiers never repeat across runs**
@@ -418,42 +418,42 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - For any workload where every Port call for a Batch_File together takes at most 500 ms of simulated latency and each Batch is at most 1 MiB uncompressed, every Element is in the Ready_Area no later than 1 second after the later of the Batch_Age_Limit passing since its Record was appended and its key's previous Batch finishing its rename
     - **Property 16: Placement within the age bound**
     - **Validates: Requirements 4.9**
-  - [~] 11.14 Write the Property 17 test in `crates/mitm-spool/tests/prop_shutdown.rs`
+  - [x] 11.14 Write the Property 17 test in `crates/mitm-spool/tests/prop_shutdown.rs`
     - For any set of open Batches and pending Records when `shutdown` is called, every Record is appended, every Batch has landed or failed, every landed Batch_File has a Journal_Line, and the Tmp_Area holds no Staging_File of the run
     - **Property 17: Graceful_Shutdown leaves nothing behind**
     - **Validates: Requirements 4.5, 7.7, 9.16**
-  - [~] 11.15 Write the Property 20 test in `crates/mitm-spool/tests/prop_yaml.rs`
+  - [x] 11.15 Write the Property 20 test in `crates/mitm-spool/tests/prop_yaml.rs`
     - For any Record, write it, then read the Batch_File with `saphyr` and with the strict reader and decode with `support/decode.rs`; each gives back an equal Record; inline payloads decode per their label, file payloads are read from their Payload_File with the stated length, header lists keep order, case, and repeats, the `yaml_special_headers` generator is used alone and mixed with ordinary fields in header fields, Trailers, and interim header lists, non-UTF-8 byte strings and hosts of arbitrary bytes come back exactly, every envelope key has the same name and meaning in every kind, and every payload larger than the Inline_Payload_Limit is a `file` payload holding exactly its bytes with compression on and off; the two readers' trees are equal for every produced Batch_File
     - **Property 20: Records round-trip through their Elements**
     - **Validates: Requirements 5.2, 5.6, 5.7, 5.9, 5.11, 5.12, 8.1, 8.4**
-  - [~] 11.16 Write the Property 22 test in `crates/mitm-spool/tests/prop_compression.rs`
+  - [x] 11.16 Write the Property 22 test in `crates/mitm-spool/tests/prop_compression.rs`
     - For any Batch with compression enabled, the file is named `.yaml.zst` and holds exactly one Zstandard frame (frame magic number first, window descriptor at most 8 MiB, no dictionary id, the frame ends at the last byte), and decompressing it gives exactly the bytes of the same Batch written with compression disabled, named `.yaml`
     - **Property 22: Compressed Batch_Files are one bounded zstd frame**
     - **Validates: Requirements 6.1, 6.2, 6.3, 6.5**
-  - [~] 11.17 Write the Property 23 test in `crates/mitm-spool/tests/prop_crash.rs`
+  - [x] 11.17 Write the Property 23 test in `crates/mitm-spool/tests/prop_crash.rs`
     - For any workload and any call index `n`, `freeze_after(n)` plus a `Process` crash image and a new run on it gives a Ready_Area where every file is a complete Payload_File or a Batch_File that decompresses and parses with no missing or trailing bytes, no Element of a Batch whose rename had not completed exists, every Batch_File whose rename completed is byte for byte as at the rename (or was removed with its Payload_Files by the collection when its Journal_Line was never appended), and for each connection or Session the presence of sequence number n > 0 implies the presence of n − 1; afterward the Tmp_Area holds no Staging_File of the killed run, every Journal_File of the killed run is unchanged with only complete Journal_Lines except possibly a final partial line in the newest, the new run appended nothing to it, and the new Journal_File's name sorts after every earlier one; include the kill between the rename and the Journal_Line append
     - **Property 23: An abrupt kill at any call leaves a valid Ready_Area**
     - **Validates: Requirements 2.14, 7.4, 8.8, 9.3, 9.13, 9.14, 10.1, 10.2, 10.3, 10.4, 10.9, 11.3, 11.7**
-  - [~] 11.18 Write the Property 24 test in `crates/mitm-spool/tests/prop_crash.rs`
+  - [x] 11.18 Write the Property 24 test in `crates/mitm-spool/tests/prop_crash.rs`
     - For any workload and any call index `n`, a `PowerLoss` crash image after `n` calls holds only complete Batch_Files and Payload_Files in the Ready_Area and every Payload_File that a present Batch_File references; restarting on it performs only the collection and the sweep and lists no Ready_Area directory
     - **Property 24: A power loss at any call leaves complete files**
     - **Validates: Requirements 9.15, 10.6, 10.8, 10.9**
-  - [~] 11.19 Write the Property 25 test in `crates/mitm-spool/tests/prop_startup.rs`
+  - [x] 11.19 Write the Property 25 test in `crates/mitm-spool/tests/prop_startup.rs`
     - For any Tmp_Area holding Landing_Manifests whose lines name existing and absent Ready_Area files, malformed paths, and paths with `..`, some ending without LF, plus other Staging_Files and non-Staging_File names, startup deletes exactly the existing files named by complete well-formed lines and then every Staging_File, leaves every other name, calls `read_dir` only on the Tmp_Area and the Journal_Directory, and never `read`s a Journal_File; a Staging_File that cannot be deleted is logged and startup continues
     - **Property 25: Startup collection deletes only what manifests name**
     - **Validates: Requirements 2.14, 7.4, 7.5, 9.13**
-  - [~] 11.20 Write the Property 26 test in `crates/mitm-spool/tests/prop_journal.rs`
+  - [x] 11.20 Write the Property 26 test in `crates/mitm-spool/tests/prop_journal.rs`
     - For any workload with injected journal append failures, every Journal_Line names a Batch_File that was in the Ready_Area when the line was appended, after its rename and directory flush, in the order the renames completed, each as one `write_all` of the complete line from the journal task only; a file in the Ready_Area at the end of a graceful run has exactly one Journal_Line; when an append and its retry on a new Journal_File both fail, the Batch_File and its Payload_Files are gone from the Ready_Area; no `sync_all` is issued on a Journal_File and Journal_Files hold nothing but Journal_Lines, each beginning with `ready/`
     - **Property 26: The journal lists exactly the landed Batch_Files**
     - **Validates: Requirements 9.4, 9.5, 9.6, 9.10, 9.11**
-  - [~] 11.21 Write the Property 27 test in `crates/mitm-spool/tests/prop_journal.rs`
+  - [x] 11.21 Write the Property 27 test in `crates/mitm-spool/tests/prop_journal.rs`
     - For any set of existing Journal_File names, any clock reading (including one earlier than existing names), and any sequence of rotations and SIGHUP requests, each new Journal_File's name is the 26-character timestamp, `_`, the pid, and `.log`, and sorts byte-wise after every name that existed when it was created; the writer appends only to files it created, only to the newest of them, and leaves every earlier file unchanged
     - **Property 27: Journal_File names sort in creation order**
     - **Validates: Requirements 9.1, 9.2, 9.3, 9.7, 9.9**
   - [~]* 11.22 Smoke-test the writer on a multi-thread runtime in `crates/mitm-spool/tests/examples_runtime.rs`
     - Run one mixed workload under `#[tokio::test(flavor = "multi_thread")]` with `MemFs` and `FakeClock` and check the same tree invariants as the example tests; the design's properties use `current_thread`
     - _Requirements: 4.1, 4.7_
-  - [~] 11.23 Write the Property 29 test in `crates/mitm-spool/tests/prop_journal.rs`
+  - [x] 11.23 Write the Property 29 test in `crates/mitm-spool/tests/prop_journal.rs`
     - For any workload with built-in rotation enabled or disabled, any sequence of SIGHUP requests, a shutdown or none, an arbitrary rename of the current Journal_File through the Port, and a failure injected at each `(Op, nth)` pair on a Journal_File, with the reference reader of `support/journal_reader.rs` evaluated after every call: a file classed final (a later timestamp prefix exists) receives no later `write_all`; the handle of a file is dropped before the `create_new` of the next one and no `write_all` goes to any file but the newest created; the newest file is never classed final; between the rename and SIGHUP the renamed file is not final and keeps receiving every Journal_Line in order; after SIGHUP the new file has a later timestamp and the reader returns from the two files exactly the Journal_Lines the run appended, each once, in order; removing the renamed file before SIGHUP still lets SIGHUP create the new file and later Journal_Lines reach it
     - **Property 29: The finality rule never calls a file final while the writer can append to it**
     - **Validates: Requirements 9.7, 9.9, 9.11, 9.16, 9.17, 9.19, 11.9**
