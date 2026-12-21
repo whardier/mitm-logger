@@ -7,10 +7,12 @@
 //! from the raw numbers with `format!` and a year-by-year date count, not with the renderers
 //! under test.
 //!
-//! Task 11.1 appends Property 4 to this file.
+//! Property 4 (task 11.1) is at the end of this file: identifiers never repeat across runs.
 //!
 //! **Validates: Requirements 1.10, 1.12, 1.13, 1.14, 1.15, 1.17, 5.10, 8.3**
 
+use std::collections::HashSet;
+use std::path::Path;
 use std::time::Duration;
 
 use mitm_record::NormalizedHost;
@@ -28,7 +30,12 @@ use mitm_record::sse::{SseClose, SseEndReason, SseEvent, SseOpen};
 use mitm_record::text::Text;
 use mitm_record::ws::{WsClose, WsEndReason, WsMessage, WsOpcode, WsOpen};
 use mitm_spool::layout::{MAX_NAME_LEN, batch_file_name, batch_identifier, payload_file_name};
+use mitm_testkit::{MemFs, Op};
 use proptest::prelude::*;
+
+mod support;
+
+use support::workload::{self, Step, Workload};
 
 const CASES: u32 = 256;
 /// 9999-12-31T23:59:59Z in seconds since the epoch.
@@ -444,5 +451,160 @@ proptest! {
         check_name(&file)?;
         let extension = if compressed { ".yaml.zst" } else { ".yaml" };
         prop_assert_eq!(file, format!("{batch}{extension}"));
+    }
+}
+
+/// The Spool root that the workloads use, as a path.
+fn spool_root() -> &'static Path {
+    Path::new(workload::SPOOL)
+}
+
+fn step_strategy() -> impl Strategy<Value = Step> {
+    prop_oneof![
+        4 => (0usize..3, prop::collection::vec(any::<u8>(), 0..200))
+            .prop_map(|(host, body)| Step::Exchange { host, body }),
+        2 => (0usize..3).prop_map(|host| Step::SessionClose { host }),
+        1 => (0u64..120).prop_map(|secs| Step::Advance(Duration::from_secs(secs))),
+    ]
+}
+
+/// One run: its steps, whether it compresses, and its Batch_Record_Limit.
+fn run_strategy() -> impl Strategy<Value = (Vec<Step>, bool, u32)> {
+    (
+        prop::collection::vec(step_strategy(), 0..12),
+        prop::bool::ANY,
+        1u32..=4,
+    )
+}
+
+/// `<32 lowercase hex>-<16 lowercase hex>`.
+fn is_generated_form(text: &str) -> bool {
+    let lower_hex = |part: &str, len: usize| {
+        part.len() == len && part.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    };
+    matches!(text.split_once('-'), Some((run, counter)) if lower_hex(run, 32) && lower_hex(counter, 16))
+}
+
+/// Adds `name` to `seen` and fails when an ASCII-case-insensitive equal is already there.
+fn insert_unique(seen: &mut HashSet<String>, what: &str, name: &str) -> Result<(), TestCaseError> {
+    let fresh = seen.insert(name.to_ascii_lowercase());
+    prop_assert!(fresh, "{what} repeated: {name}");
+    Ok(())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// Feature: mitm-logger-spool, Property 4: Identifiers never repeat across runs.
+    ///
+    /// Several runs share one `MemFs` Spool, each with its own `RunId` and workload, and a
+    /// simulated Consumer deletes the Ready_Area files between runs. The Record_Identifiers,
+    /// Batch_Identifiers, generated ids, and Staging_File names of all runs are then compared.
+    ///
+    /// **Validates: Requirements 1.11, 1.16, 2.10, 7.3**
+    #[test]
+    fn identifiers_never_repeat_across_runs(
+        run_ids in prop::collection::hash_set(any::<u128>(), 1..=4),
+        runs in prop::collection::vec(run_strategy(), 4),
+        consumer_deletes in prop::collection::vec(prop::bool::ANY, 4),
+    ) {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("a runtime");
+        let fs = MemFs::new();
+        let mut records = HashSet::new();
+        let mut batches = HashSet::new();
+        let mut generated = HashSet::new();
+        let mut staging = HashSet::new();
+        let mut landed = 0usize;
+        let mut sent_total = 0usize;
+        let mut seen_calls = 0usize;
+
+        for (index, run_id) in run_ids.iter().enumerate() {
+            let (mut steps, compression, record_limit) = runs[index].clone();
+            steps.push(Step::Shutdown);
+            let mut config = workload::config(compression);
+            config.batch_record_limit = record_limit;
+            let pid = workload::FIRST_PID + u32::try_from(index).unwrap_or(0);
+            let outcome = workload::run_on(
+                fs.clone(),
+                workload::new_clock(),
+                &Workload { config, steps },
+                *run_id,
+                pid,
+            );
+            prop_assert_eq!(outcome.start_error.as_deref(), None);
+
+            for sent in &outcome.sent {
+                sent_total += 1;
+                insert_unique(&mut records, "Record_Identifier", &record_identifier(&sent.record))?;
+                if let Record::HttpExchange(exchange) = &sent.record {
+                    for id in [exchange.session_id, exchange.exchange_id] {
+                        let id = id.to_string();
+                        prop_assert!(is_generated_form(&id), "{id}");
+                        insert_unique(&mut generated, "generated id", &id)?;
+                    }
+                } else if let Record::SessionClose(close) = &sent.record {
+                    let id = close.session_id.to_string();
+                    prop_assert!(is_generated_form(&id), "{id}");
+                    insert_unique(&mut generated, "generated id", &id)?;
+                }
+            }
+
+            // Only this run's calls: the log is cumulative over the shared filesystem.
+            let new_calls = outcome.calls.get(seen_calls..).unwrap_or_default();
+            seen_calls = outcome.calls.len();
+            for call in new_calls {
+                if call.op == Op::CreateNew && call.path.starts_with(spool_root().join("tmp")) {
+                    let name = call
+                        .path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or_default();
+                    insert_unique(&mut staging, "Staging_File name", name)?;
+                    // `<prefix>_<run>_<counter>.tmp` carries one generated id, except the
+                    // startup check file, which carries the run id only.
+                    if let Some(stem) = name.strip_suffix(".tmp")
+                        && let Some((_, id_text)) = stem.split_once('_')
+                        && is_generated_form(id_text)
+                    {
+                        insert_unique(&mut generated, "generated id", id_text)?;
+                    }
+                }
+                if call.op == Op::RenameNoReplace {
+                    let to = call.to.as_deref().unwrap_or(Path::new(""));
+                    let name = to.file_name().and_then(|name| name.to_str()).unwrap_or("");
+                    let identifier = name
+                        .strip_suffix(".yaml.zst")
+                        .or_else(|| name.strip_suffix(".yaml"));
+                    if let (true, Some(identifier)) =
+                        (to.starts_with(spool_root().join("ready")), identifier)
+                    {
+                        landed += 1;
+                        insert_unique(&mut batches, "Batch_Identifier", identifier)?;
+                        // A per-host Batch_Identifier is `<timestamp>_<generated id>`.
+                        if let Some((_, id_text)) = identifier.split_once('_') {
+                            prop_assert!(is_generated_form(id_text), "{identifier}");
+                            insert_unique(&mut generated, "generated id", id_text)?;
+                        }
+                    }
+                }
+            }
+
+            // The simulated Consumer removes Batch_Files and Payload_Files between runs.
+            if consumer_deletes[index] {
+                let ready = spool_root().join("ready");
+                for path in fs.entries(&ready) {
+                    let removed = runtime.block_on(mitm_ports::FileSystem::remove_file(&fs, &path));
+                    // A directory is not removed by `remove_file`; that is expected.
+                    drop(removed);
+                }
+            }
+        }
+
+        // Control: the comparison saw something whenever Records were sent.
+        if sent_total > 0 {
+            prop_assert!(landed > 0, "no Batch_File landed for {sent_total} Records");
+        }
     }
 }

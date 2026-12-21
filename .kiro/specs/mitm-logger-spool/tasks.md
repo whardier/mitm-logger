@@ -344,29 +344,29 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - `journal_reader.rs`: a reference reader of the Consumer contract (ignore a final fragment without LF, classify a Journal_File final only when a Journal_File with a later 26-character timestamp prefix exists), used by the Property 29 test
     - _Requirements: 11.1, 11.3, 11.4, 11.9_
 
-- [~] 9. Checkpoint - the writer builds and passes
+- [x] 9. Checkpoint - the writer builds and passes
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 10. Example tests
-  - [~] 10.1 Write `crates/mitm-spool/tests/examples_startup.rs`
+- [x] 10. Example tests
+  - [x] 10.1 Write `crates/mitm-spool/tests/examples_startup.rs`
     - `spool_root_holds_only_tmp_ready_journal_lock`, `creates_missing_dirs_0700_and_nothing_above_spool`, `cross_device_spool_fails` (through `MemFs::set_device`), `not_a_directory_and_check_file_failures`, `second_process_exits_without_touching_the_spool` (the call log after the lock attempt is empty), `tree_contains_only_allowed_entries` (grammar check of every path after a mixed workload), `no_spool_path_no_access` (empty call log), and `earlier_staging_files_are_deleted` (none reaches the Ready_Area)
     - _Requirements: 1.1, 2.11, 2.12, 2.13, 2.15, 2.16, 2.17, 11.6_
-  - [~] 10.2 Write `crates/mitm-spool/tests/examples_batching.rs`
+  - [x] 10.2 Write `crates/mitm-spool/tests/examples_batching.rs`
     - `writes_continue_with_thousands_of_files_and_no_consumer` and `element_is_written_before_next_record` (the call log shows the Element's `write_all` before the next Record is handled)
     - _Requirements: 2.9, 4.14_
-  - [~] 10.3 Write `crates/mitm-spool/tests/examples_payload.rs`
+  - [x] 10.3 Write `crates/mitm-spool/tests/examples_payload.rs`
     - `payload_many_times_the_limit`: a payload many times the Inline_Payload_Limit gives a Payload_File with exactly the bytes sent, and its Element has the label `file`, the relative path, and the correct length, with compression on and off
     - `external_removal_does_not_stop_writing`: removing a Payload_File and a Batch_File from the Ready_Area at any time does not stop later writes
     - _Requirements: 8.1, 8.4, 8.10, 11.5_
-  - [~] 10.4 Write `crates/mitm-spool/tests/examples_journal.rs`
+  - [x] 10.4 Write `crates/mitm-spool/tests/examples_journal.rs`
     - `old_journal_removed_externally`: removing an earlier Journal_File does not stop appends to the current one
     - `newest_journal_is_never_final`: the reference reader classes the newest file as not final, and the same file final once a rotation, SIGHUP, or a later run creates a newer Journal_File
     - `no_append_to_older_journal`: after rotation or SIGHUP, no `write_all` goes to the older Journal_File, and its handle was dropped before the new file was created
     - _Requirements: 9.17, 9.19_
 
 - [ ] 11. Correctness properties of the writer
-  - [~] 11.1 Write the Property 4 test in `crates/mitm-spool/tests/prop_identifiers.rs`
+  - [x] 11.1 Write the Property 4 test in `crates/mitm-spool/tests/prop_identifiers.rs`
     - For any sequence of simulated runs on one Spool, each with its own random `RunId`, and any workload, with a simulated Consumer deleting Batch_Files between runs, no two Record_Identifiers, Batch_Identifiers, generated ids, or Staging_File names are equal when compared without regard to ASCII case, and every generated id has the form `<32 lowercase hex>-<16 lowercase hex>`
     - **Property 4: Identifiers never repeat across runs**
     - **Validates: Requirements 1.11, 1.16, 2.10, 7.3**
