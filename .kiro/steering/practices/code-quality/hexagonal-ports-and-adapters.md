@@ -27,6 +27,9 @@ You MUST follow these rules when adding or changing code in a workspace that use
 1. You MUST keep one monotonic reading and one wall-clock reading separate in the clock Port. Ages and intervals use the monotonic reading, and timestamps written to output use the wall-clock reading.
 1. You MUST put each new facility that touches the outside world behind a Port before using it in domain code, and add an in-memory double for it to the shared test-double crate in the same change.
 1. You MUST NOT silence the architecture checks to land a change. A failing `cargo xtask check` means the boundary is crossed, so move the code instead.
+1. You MUST run a long-lived Domain_Core task (here the Spool_Writer's dispatcher, Batch_Key, and journal tasks) with `tokio::spawn`, and MUST make each wait inside it go through `Clock::sleep` (an age limit is a `Clock::sleep` of the time left, measured with `Clock::monotonic`). It MUST NOT use `tokio::time`, because the fake clock then cannot drive the task, and a test would need a real sleep. The domain crate enables the `rt`, `sync`, and `macros` features of `tokio` only, so `tokio::time`, `tokio::fs`, and `tokio::net` are not even available to it. Only the clock Adapter (`mitm-clock`) calls `tokio::time::sleep`.
+1. You MUST hold a lock that a Port returns (`FileSystem::Lock`) in a value that releases it when dropped, so that a task that ends, or a process that is killed, releases it without cleanup code.
+1. You MUST add each Port method that a new facility needs to the Ports crate with its failure contract on the trait, and its double in the same change. The Spool_Writer added these `FileSystem` methods: `create_dir` (explicit mode, `AlreadyExists` and `NotFound`), `rename_no_replace` (`AlreadyExists`, `NotFound`, `CrossesDevices`), `read_dir` (`Ok(None)` for a missing directory), and `try_lock_exclusive` (`Ok(None)` when another holder has the lock), and `FileMeta` and `DirEntry` for them. `MemFs` implements each with the same errors, plus `set_device` to make `CrossesDevices` testable and `lock_held_elsewhere` to make the lock contested.
 1. You MUST declare a trait that an Adapter calls and the domain implements (an inbound Port, here the tap of the relay) in the Ports crate too, because the Adapter cannot depend on the domain crate that implements it. You MUST make each method of such a trait synchronous and infallible when the Adapter must never wait for the domain, and MUST add a recording double for it to the test-double crate.
 
 ## Enforcement in This Repository
@@ -36,7 +39,7 @@ You MUST follow these rules when adding or changing code in a workspace that use
 - `domain-layering`: no domain crate depends on an Adapter crate or on `mitm-logger`.
 - `domain-source-scan`: no domain source outside `#[cfg(test)]` names a forbidden facility. The scan is textual, so `use std::{fs}` is not seen. Reviewers cover that gap, so write the full path.
 - `instant-now-only-in-clock`: only `mitm-clock` calls `Instant::now`.
-- `record-dependencies` and `spool-capture-edge`: the Record crate depends only on `bytes` and `mitm-ports`, and `mitm-spool` and `mitm-capture` never depend on each other.
+- `record-dependencies` and `spool-capture-edge`: the Record crate depends only on `bytes` and `mitm-ports` (and on `proptest` in `[dev-dependencies]`), and `mitm-spool` and `mitm-capture` never depend on each other.
 
 A Wire_Crate (here `mitm-http1`) sits outside this scheme and needs no Port. It takes bytes and returns events, and it depends on `bytes` only, so it cannot reach the clock, the filesystem, or the network at all. `domain-source-scan` does not list it. The `forbid-unsafe` and `instant-now-only-in-clock` checks reach it, and `passive-parser-contract.md` states the rest.
 

@@ -38,7 +38,8 @@ No socket is involved. This spec is built and tested with synthetic Records on `
 - A Record's Normalized_Host arrives already computed in its envelope, as the `mitm_ports::NormalizedHost` that the relay's tap carried. Parsing URLs belongs to the capture specs. The Spool_Writer never builds a host. It handles every value the type can hold, and the type holds arbitrary bytes: IPv4 and IPv6 literals (an IPv6 literal always carries its brackets, so it is not a Plain_DNS_Name and is escaped), names with "_", "%", or non-ASCII bytes, bytes that are not valid UTF-8, control characters, the empty host, and hosts of any length. The Host_Directory encoding below works on bytes, so it covers every value the type can hold, and the `host` key stores any such value without loss (see the `host` row of the key table). A host that the relay would not accept as a Target (the empty host) is still carried and written if a Record holds it, because the spool never judges a host.
 - The Batch_Byte_Limit counts the uncompressed bytes of the Elements written so far, as a running sum.
 - Batch_Open_Time is the `Clock::now` reading taken when the first Element is appended. It is raised to the previous Batch_Open_Time of the same Batch_Key when the reading is earlier, as the glossary defines.
-- The binary registers a Graceful_Shutdown hook that calls `SpoolHandle::shutdown`, and maps SIGHUP to `SpoolHandle::rotate_journal`. Foundation's `shutdown` module already has the hook registry (`Shutdown::register`), whose `token` and `hooks` carry `#[expect(dead_code)]` until a spec uses them, so the task that registers the hook removes that attribute. `Signal` and `OsSignals` cover SIGINT and SIGTERM only, so SIGHUP handling is new in the binary and is separate from the shutdown signals.
+- The binary registers a Graceful_Shutdown hook that calls `SpoolHandle::shutdown` (`shutdown.register("spool", ...)` in `commands::run`), and maps SIGHUP to `SpoolHandle::rotate_journal`. The hook registry of foundation's `shutdown` module (`Shutdown::register`) is in use, and its `#[expect(dead_code)]` attributes are gone. `Signal` and `OsSignals` cover SIGINT and SIGTERM only, so SIGHUP has its own source in the same module: the `HangupSource` trait and `OsHangups`, which `run` selects on next to the shutdown future. A SIGHUP never starts a shutdown, and with no Spool it is logged at `debug` and ignored.
+- The binary reads the run id through a closure that `run` takes as `read_run_id` (the real one reads 16 bytes of `/dev/urandom`), and only when a Spool path is configured, so a run without a Spool never touches `/dev/urandom`. `Settings.spool` is an `Option<SpoolConfig>`, built by `Settings::from_sources` from `SpoolOverrides` (flags) and the `[spool]` section of the Config_File, and checked by `SpoolConfig::validate`.
 - On startup, the spool starts after the CA load and before any listener. The relay spec adds the listeners after it.
 
 ### Amendments to completed specs
@@ -49,6 +50,7 @@ The foundation spec is complete. Besides the Port additions below, the spool tas
 |---|---|---|
 | foundation, `xtask` | In `xtask/src/graph.rs`, `RECORD_ALLOWED_DEPS` (check `record-dependencies`, currently `bytes` only) gains `mitm-ports`. The test fixtures in that file and the layering unit tests change with it, and a new test shows that `mitm-record` depending on `mitm-spool`, `mitm-capture`, or an Adapter is still reported. | `mitm-record` carries `NormalizedHost`, which the relay design defines once in `mitm-ports`. Requirement 1 criterion 16 of the foundation spec allows the Ports crate dependency. |
 | foundation, `mitm-ports` | `target.rs` with `NormalizedHost`, `HostError`, and `is_plain_dns_name`, as the relay design specifies. The relay and spool tasks may run in either order, so the first one that needs it creates the module. | One definition of the host type for the Interceptor, the tap, the Capture_Engine, and the Spool_Writer. |
+| foundation, `xtask` | The `record-dependencies` check also allows `proptest` for `mitm-record` in `[dev-dependencies]` only (`RECORD_ALLOWED_DEV_DEPS` in `xtask/src/graph.rs`); normal and build dependencies stay limited to `bytes` and `mitm-ports`. `check_graph` takes a second graph of dev-only dependencies, built from the `dep_kinds` of `cargo metadata`. A unit test shows that `proptest` as a normal dependency, and any other dev dependency, is still reported. | The spool tasks require property tests of `mitm-record` (task 3.6, Property 3), which need `proptest`. Dev-only use keeps `proptest` out of the shipped crate and the Record model dependency-free at run time. |
 | foundation, `mitm-ports`, `mitm-fs`, `mitm-testkit` | The `FileSystem` Port gains `create_dir`, `rename_no_replace`, `read_dir`, `try_lock_exclusive`, and the `Lock` type, and `FileMeta` gains `dev`. `mitm-fs` implements them. `MemFs` gains them, `freeze_after`, `crash_image`, `on_call`, device ids, `lock_held_elsewhere`, and `entries`. | Requirements 2.2, 2.11 to 2.15, and 10.5 to 10.8 of this spec need operations that the foundation Port does not have. The foundation tasks.md records them as amendments A6 and A7. |
 | foundation, `crate-map.md` | The `mitm-record` note allows the Ports crate dependency. Already made with this design. | Keeps the steering equal to the `xtask` check. |
 
@@ -81,7 +83,7 @@ flowchart TD
     TK --> PORTS
 ```
 
-`mitm-capture` depends on `mitm-record` from the http-capture spec onward, and never on `mitm-spool`. The `spool-capture-edge` check of `xtask` already enforces the first, and the `record-dependencies` check (after the change in "Amendments to completed specs") holds `mitm-record` to `bytes` and `mitm-ports`.
+`mitm-capture` depends on `mitm-record` from the http-capture spec onward, and never on `mitm-spool`. The `spool-capture-edge` check of `xtask` already enforces the first, and the `record-dependencies` check (after the change in "Amendments to completed specs") holds `mitm-record` to `bytes` and `mitm-ports`, plus `proptest` in `[dev-dependencies]` only.
 
 ### Runtime structure
 
@@ -109,46 +111,63 @@ Domain_Core crates may use the `rt`, `sync`, and `macros` features of `tokio` (f
 
 ```text
 crates/mitm-record/src/
-  lib.rs           re-exports, including `pub use mitm_ports::NormalizedHost` (no host.rs: the
-                   type is defined once, in `mitm-ports`)
-  ids.rs           RunId, GeneratedId, IdGenerator, Sequence, SpoolTimestamp (26-character form)
+  lib.rs           module declarations and `pub use mitm_ports::NormalizedHost` (no host.rs: the
+                   type is defined once, in `mitm-ports`); every other item is used through its
+                   module path (`mitm_record::ids::IdGenerator`, `mitm_record::record::Record`)
+  ids.rs           RunId, GeneratedId, IdGenerator, render_sequence, SpoolTimestamp (26-character
+                   form), CivilTime, TimestampError
   text.rs          Text (UTF-8 string or base64 bytes), Field (name and value)
-  payload.rs       Payload (Utf8, Base64, Spilled), PayloadTag
-  http.rs          HttpExchange, InterimResponse, BodyState
+  payload.rs       Payload (Utf8, Base64, Spilled), SpillId, PayloadTag
+  http.rs          HttpExchange, InterimResponse, BodyState, HttpProtocol
   ws.rs            WsOpen, WsMessage, WsClose, CloseFrame
   sse.rs           SseOpen, SseEvent, SseClose
   session.rs       SessionOpen, SessionSettings, SessionGoaway, SessionSwitch, SessionClose
-  record.rs        Record, RecordKind, BatchKey, record_identifier, batch_key
+  record.rs        Record, RecordKind, BatchKey, SessionBatching, record_identifier, batch_key
 
 crates/mitm-spool/src/
-  lib.rs           SpoolHandle, SpoolWriter::start, SpillFile, SpoolConfig re-export
-  config.rs        SpoolConfig, SessionBatching, SpoolSettingError, validate
+  lib.rs           module declarations and re-exports: SpoolHandle, SpoolWriter, SpillFile,
+                   SpoolConfig, RawSpoolSettings, SessionBatching, SpoolSettingError, and the
+                   layout helpers host_dir_name, host_dir_name_bytes, parse_ready_path
+  config.rs        SpoolConfig, RawSpoolSettings, SpoolSettingError, validate, the default and
+                   limit constants (the SessionBatching enum is defined in `mitm-record` and
+                   re-exported here)
   layout.rs        host directory encoding, Time_Bucket and Payload_File paths, file names,
-                   Staging_File name grammar, path parsing for manifest collection
+                   Staging_File name grammar (`StagingKind`, `staging_name`, `is_staging_name`),
+                   path parsing for manifest collection (`parse_ready_path`)
   yaml/mod.rs      Node, write_document
   yaml/scalar.rs   double-quoted escaping, plain key and integer rules
-  element.rs       Record -> Node, the schema of "Element schema, version 1"
-  compress.rs      Encoder wrapper: WindowLog, per-Element flush, finish
-  batch.rs         OpenBatch, append, finalize triggers
-  landing.rs       Finalize_Time selection, directory creation, rename retries, flushes
-  spill.rs         SpillFile, Payload_File move
+  element.rs       Record -> Node (`to_node`, with a `PayloadContext`), the schema of "Element
+                   schema, version 1", and the base64 encoder and decoder
+  compress.rs      FrameWriter: WindowLog, per-Element flush, finish
+  batch.rs         OpenBatch, append, finalize triggers (`Trigger`), `BatchLimits`
+  landing.rs       Finalize_Time selection (`FinalizeTimes`), directory creation, rename
+                   retries, flushes, the one failure path (`fail_batch`)
+  spill.rs         SpillFile, Payload_File move (`move_payloads`)
   journal.rs       journal task, Journal_File naming and rotation, Landing_Manifest files
   startup.rs       Spool bootstrap, lock, same-filesystem check, collection, sweep
-  task.rs          dispatcher and Batch_Key tasks, shutdown
-  error.rs         StartupError, BatchFailure (logged, never returned to callers)
+  task.rs          SpoolHandle, SpoolWriter, dispatcher and Batch_Key tasks, shutdown
+  error.rs         StartupError, BatchCause, BatchFailure (logged, never returned to callers)
+crates/mitm-fs/src/
+  lib.rs           RealFileSystem (`#![deny(unsafe_code)]`)
+  rename.rs        the only module with `unsafe`: `renameat2` and `renamex_np` through `libc`
 crates/mitm-spool/tests/
-  support/         generators of synthetic Records, two YAML 1.2 readers, Record decoder,
-                   crash image helpers
+  support/         mod.rs, records.rs (synthetic Records and generators), workload.rs,
+                   yaml12_saphyr.rs and yaml12_strict.rs (the two readers), decode.rs (tree to
+                   Record), crash.rs (crash image sweeps), journal_reader.rs (Consumer rule),
+                   log_capture.rs
   fixtures/reference-elements.yaml
   prop_*.rs, examples_*.rs, reference_elements.rs
+  yaml12_strict.rs, yaml12_saphyr_smoke.rs, decode.rs, escape_table.rs, harness_smoke.rs
+crates/mitm-record/tests/    identifiers.rs, prop_timestamp.rs
 ```
 
 ### Dependency rules
 
-- `mitm-record`: `bytes` and `mitm-ports` (for `NormalizedHost`, which the relay design defines in `mitm-ports/src/target.rs`; Requirement 1 criterion 16 of the foundation spec permits the Ports crate dependency). `mitm-record` does not use the Port traits. It re-exports `NormalizedHost` and uses `is_plain_dns_name` only through the spool. The `record-dependencies` check of `xtask` currently allows `bytes` only, so it needs the change below.
-- `mitm-spool` `[dependencies]`: `mitm-record`, `mitm-ports`, `bytes`, `tokio` (`rt`, `sync`, `macros`), `zstd`, and `tracing` (structured logging, an allowed purpose; it does no I/O by itself). `[dev-dependencies]`: `mitm-testkit`, `proptest`, `saphyr`, and `tracing-subscriber` (with a test-only in-memory writer for log assertions, because the binary crate's `CaptureWriter` is `#[cfg(test)]` and private to `mitm-logger`). The `test-support` cargo feature of `mitm-spool` itself is enabled for the crate's own tests through a dev-dependency on itself (`mitm-spool = { path = ".", features = ["test-support"] }`); if `cargo xtask check` rejects the self-edge, the task makes `flush_for_test` a `#[doc(hidden)]` public method instead and records that here. Base64 is encoded and decoded by a small function in `mitm-spool`, so no base64 crate is added.
+- `mitm-record`: `bytes` and `mitm-ports` (for `NormalizedHost`, which the relay design defines in `mitm-ports/src/target.rs`; Requirement 1 criterion 16 of the foundation spec permits the Ports crate dependency). `mitm-record` does not use the Port traits. It re-exports `NormalizedHost` and uses `is_plain_dns_name` only through the spool. The `record-dependencies` check of `xtask` currently allows `bytes` only, so it needs the changes in "Amendments to completed specs" (`mitm-ports` as a dependency, and `proptest` as a dev-dependency only).
+- `mitm-spool` `[dependencies]`: `mitm-record`, `mitm-ports`, `tokio` (`rt`, `sync`, `macros`), `zstd`, and `tracing` (structured logging, an allowed purpose; it does no I/O by itself). It does not depend on `bytes` directly: `mitm-record` owns the `Bytes` types and `mitm-spool` reads them through the Record types. `[dev-dependencies]`: `mitm-testkit`, `proptest`, `saphyr`, `tracing-subscriber` (with a test-only in-memory writer for log assertions in `tests/support/log_capture.rs`, because the binary crate's `CaptureWriter` is `#[cfg(test)]` and private to `mitm-logger`), `tokio` with the added `rt-multi-thread` feature (for `examples_runtime.rs`), and `mitm-spool` itself with `features = ["test-support"]`, written as `mitm-spool = { workspace = true, features = ["test-support"] }`. `cargo xtask check` accepts that self-edge, so the `#[doc(hidden)]` fallback of the first draft was not needed. Base64 is encoded and decoded by two small functions in `element.rs` (`base64_encode`, `base64_decode`), so no base64 crate is added.
+- The binary crate `mitm-logger` depends on `mitm-spool` and `mitm-record` (for `IdGenerator` and `RunId`), has a `test-support` feature (default off, enabled only by a self dev-dependency) that compiles the test hook of `src/test_hook.rs`, has an empty `src/lib.rs` so that the self dev-dependency names a package with a library target (cargo warns otherwise), and uses `tempfile` as a dev-dependency for `spool_crash.rs`, `spool_run.rs`, and `spool_settings.rs`.
 - `mitm-fs` adds `libc` for `renameat2` and `renamex_np`, because the standard library has no no-replace rename (`std::fs::rename` replaces an existing target). The advisory lock uses `std::fs::File::try_lock` and needs no `libc`. `mitm-fs` is an Adapter, so the unsafe FFI calls stay outside the Domain_Core. Each call has a `// SAFETY:` comment.
-- New entries in the root `[workspace.dependencies]`: `zstd = { version = "0.14", default-features = false }`, `libc = "0.2"`, and `saphyr`, with versions pinned when the tasks add them. The stable cargo's unused-dependency lints (Rust 1.100, foundation amendment A5) fail `clippy -D warnings` for a dependency that no code uses, so no dependency is declared in a manifest or in `[workspace.dependencies]` before the task whose code uses it: `bytes` and `proptest` join `mitm-ports` with `target.rs`, `mitm-ports` joins `mitm-record` with its first use of `NormalizedHost`, `libc` joins `mitm-fs` with the no-replace rename, `zstd` joins `mitm-spool` with `FrameWriter`, and `saphyr` joins `mitm-spool` as a dev-dependency with its test reader. The task that adds each one runs `cargo tree` and checks for Denied_Crates, as `dependency-policy.md` requires.
+- New entries in the root `[workspace.dependencies]`: `zstd = { version = "0.14", default-features = false }`, `libc = "0.2"`, and `saphyr = "0.4.1"`, as pinned by the tasks that added them. The stable cargo's unused-dependency lints (Rust 1.100, foundation amendment A5) fail `clippy -D warnings` for a dependency that no code uses, so no dependency is declared in a manifest or in `[workspace.dependencies]` before the task whose code uses it: `bytes` and `proptest` join `mitm-ports` with `target.rs`, `mitm-ports` joins `mitm-record` with its first use of `NormalizedHost`, `libc` joins `mitm-fs` with the no-replace rename, `zstd` joins `mitm-spool` with `FrameWriter`, and `saphyr` joins `mitm-spool` as a dev-dependency with its test reader. The task that adds each one runs `cargo tree` and checks for Denied_Crates, as `dependency-policy.md` requires.
 - `mitm-fs` has `#![forbid(unsafe_code)]` today. The task that adds the FFI calls changes it to `#![deny(unsafe_code)]` and puts the calls in one module (`rename.rs`) that carries `#![allow(unsafe_code)]`, so every other line of the crate and of every other crate stays free of `unsafe`. `mitm-record` and `mitm-spool` declare `#![forbid(unsafe_code)]`. `zstd` builds the reference C library through `zstd-sys` and links it statically, so the link check of Requirement 1 criterion 9 of the foundation spec still passes. A task confirms that on all four runners.
 
 ## Components and Interfaces
@@ -211,6 +230,9 @@ pub trait FileSystem: Send + Sync {
 | `crash_image(CrashKind)` | Returns a new `MemFs` holding the current tree. `Process` keeps everything, the same as a killed process on a running host. `PowerLoss` keeps only durable state: file bytes up to the length at their last `sync_all`, and directory entries whose creation, rename, or removal was followed by a `sync_dir` of their parent. Everything else is reverted. |
 | `lock_held_elsewhere(path)` | Makes `try_lock_exclusive` on `path` return `Ok(None)`, as when another process holds it. |
 | `entries(prefix)` | Lists every path under `prefix`, for tree-wide assertions. |
+| `calls()`, `ops()`, `contents(path)`, `mode(path)`, `exists(path)` | Read the call log, the file bytes, the mode, and presence. |
+
+`Op` also names the two `WritableFile` calls (`Write`, `SyncAll`), so `fail_on(Op::Write, n)` and `fail_on(Op::SyncAll, n)` inject failures into a Batch_File or a Journal_File.
 
 The power-loss model is conservative. A real filesystem may keep more, but it never keeps less than what was synced, and the invariants of Requirement 10 criterion 8 only rely on synced state.
 
@@ -304,27 +326,54 @@ pub struct SpoolConfig {
     pub journal_rotation: bool,         // default true (Requirement 9.8)
 }
 
+/// Settings as the binary parsed them, before any range check. The integers are `i64`, so a
+/// negative value reaches `validate` and is reported with its value, and the Session batching
+/// mode is the string the user wrote. `RawSpoolSettings::with_defaults(path)` holds the
+/// defaults of every other setting.
+pub struct RawSpoolSettings {
+    pub path: PathBuf,
+    pub batching: bool,
+    pub batch_record_limit: i64,
+    pub batch_age_limit_secs: i64,
+    pub batch_byte_limit: i64,
+    pub inline_payload_limit: i64,
+    pub compression: bool,
+    pub session_batching: String,
+    pub journal_rotation: bool,
+}
+
+/// Names the setting (its Config_File key), the offending value, and the reason.
+pub struct SpoolSettingError { /* setting, value, reason */ }
+
 impl SpoolConfig {
     /// Checks the ranges of Requirement 4 criteria 12 and 15, whether or not batching is
     /// enabled. Raw values arrive as parsed integers and strings from the binary.
     pub fn validate(raw: &RawSpoolSettings) -> Result<SpoolConfig, SpoolSettingError>;
 }
 
-#[derive(Clone)]
-pub struct SpoolHandle { /* mpsc::UnboundedSender<Command> */ }
+/// Generic over the filesystem Port, because `create_spill` hands out a `SpillFile<F>`.
+pub struct SpoolHandle<F: FileSystem> {
+    /* mpsc::UnboundedSender<Command>, Arc<F>, Arc<PathBuf> (the Spool path), Arc<IdGenerator> */
+}
+impl<F: FileSystem> Clone for SpoolHandle<F> { /* clones the sender and the Arcs */ }
 
-impl SpoolHandle {
+impl<F: FileSystem> SpoolHandle<F> {
     /// Never waits for I/O. A failure later in the pipeline is logged under
-    /// Requirement 2 criterion 4, and nothing is returned to the caller.
+    /// Requirement 2 criterion 4, and nothing is returned to the caller. A writer that has
+    /// stopped makes the Record be logged (`error`, with its Record_Identifier) and dropped.
     pub fn append(&self, record: Record);
     /// Create a Spill_File in the Tmp_Area (mode 0600) for one payload.
-    pub async fn create_spill(&self) -> io::Result<SpillFile>;
+    pub async fn create_spill(&self) -> io::Result<SpillFile<F>>;
     pub fn rotate_journal(&self);                      // SIGHUP, Requirement 9.9
     pub async fn shutdown(self);                       // Requirement 4.5, 9.16
 }
 
-pub struct SpillFile { /* id, path, WritableFile */ }
-impl SpillFile {
+pub struct SpillFile<F: FileSystem> { /* id, path, length, WritableFile */ }
+impl<F: FileSystem> SpillFile<F> {
+    pub fn id(&self) -> SpillId;
+    pub fn path(&self) -> &Path;
+    pub fn len(&self) -> u64;
+    pub fn is_empty(&self) -> bool;
     pub async fn write_all(&mut self, bytes: &[u8]) -> io::Result<()>;
     /// Close the file and return the Payload for a Record.
     pub async fn finish(self) -> io::Result<Payload>;
@@ -337,15 +386,18 @@ impl SpoolWriter {
     /// Runs the startup sequence, then spawns the dispatcher and journal tasks.
     /// `Ok(None)` and no file access when `config` is `None` (Requirement 2.17).
     pub async fn start<F, C>(
-        fs: F, clock: C, config: Option<SpoolConfig>, ids: Arc<IdGenerator>, pid: u32,
-    ) -> Result<Option<SpoolHandle>, StartupError>
+        fs: Arc<F>, clock: Arc<C>, config: Option<SpoolConfig>, ids: Arc<IdGenerator>, pid: u32,
+    ) -> Result<Option<SpoolHandle<F>>, StartupError>
     where
-        F: FileSystem + Clone + 'static,
-        C: Clock + Clone + 'static;
+        F: FileSystem + 'static,
+        F::File: 'static,
+        C: Clock + 'static;
 }
 ```
 
-`append` returns nothing, for the same reason the Passive_Parser API has no `Result`: there is nothing a relaying caller could do with a spool error, and the relay must never wait for one. Tests observe outcomes through the `MemFs` tree, the call log, and a log capture helper in `tests/support/log_capture.rs` (a `tracing-subscriber` fmt subscriber that writes to a shared buffer, installed with `tracing::subscriber::with_default` around a `current_thread` runtime, so the spawned tasks log on the same thread). `#[cfg(test)]` code and the `tests/` directory also use `SpoolHandle::flush_for_test().await`, which waits until every command already sent has been processed. It is gated behind a `test-support` cargo feature that only `[dev-dependencies]` enable.
+The Ports are passed as `Arc<F>` and `Arc<C>`, not as `Clone` values, and the bounds are `'static` rather than `Clone + 'static`. The binary builds the two Adapters once and shares them with the CA code.
+
+`append` returns nothing, for the same reason the Passive_Parser API has no `Result`: there is nothing a relaying caller could do with a spool error, and the relay must never wait for one. Tests observe outcomes through the `MemFs` tree, the call log, and a log capture helper in `tests/support/log_capture.rs` (a `tracing-subscriber` fmt subscriber that writes to a shared buffer, installed with `tracing::subscriber::with_default` around a `current_thread` runtime, so the spawned tasks log on the same thread). The crate's own unit tests and the `tests/` directory also use `SpoolHandle::flush_for_test().await`, which waits until every command already sent has been processed: each Record is in the open Batch of its key or its Batch has landed or failed, and the journal task has handled every message sent before the call. The method, and the `Flush` message variants of the dispatcher and Batch_Key tasks behind it, exist only under `#[cfg(any(test, feature = "test-support"))]`. The `test-support` cargo feature is off by default, and only the dev-dependency edge of `mitm-spool` on itself turns it on, so a normal build of the binary has neither the method nor the messages.
 
 Spill_Files whose Record never arrives, or whose Batch fails before moving them, are deleted by the Batch_Key task when the Batch lands or fails. The capture spec deletes the ones it abandons with `discard` (Requirement 5 criterion 8 of the http-capture spec).
 
@@ -401,12 +453,12 @@ For each Record received:
    3. `rename_no_replace` the Spill_File to the destination.
    4. `sync_dir` the Payload_Directory, plus the parent of the highest directory created (Requirement 10 criterion 7).
 
-   If any step fails, delete the Payload_Files this Record already moved, log the Record_Identifier and the cause, and drop the Record. No Element is written, and the Batch is not affected. The manifest lines for the dropped Record stay, and a later startup collection would only delete the same files again.
-1. **Open the Batch** if the key has none: take the Batch_Open_Time (raised to the key's previous Batch_Open_Time when earlier), form the Batch_Identifier, and `create_new` `tmp/batch_<run>_<counter>.tmp` with mode `0o600`.
+   If any step fails, delete the Payload_Files this Record already moved, log the Record_Identifier, the failed operation, the path, and the cause, and drop the Record. No Element is written, and the Batch is not affected. The manifest lines for the dropped Record stay, and a later startup collection would only delete the same files again. Two failures that precede the moves behave the same way: when the Record's Host_Directory name cannot be formed (longer than 255 bytes), its Spill_Files are deleted and the Record is dropped with an `error` log, and the Landing_Manifest of a Batch is created by its first manifest line, which is the first payload move of the Batch when a Record has one, and otherwise the destination of the Batch_File at landing.
+1. **Open the Batch** if the key has none: take the Batch_Open_Time (raised to the key's previous Batch_Open_Time when earlier), form the Batch_Identifier, and `create_new` `tmp/batch_<run>_<counter>.tmp` with mode `0o600`. When this step fails, the Payload_Files that step 1 moved for this Record are deleted, the failure is logged with the Batch_Identifier (`unopened` when none was formed), and the Record is dropped.
 2. **Write the Element**: render the Record with `element::to_node` and `yaml::write_document`, pass the bytes through the encoder when compression is on, and `write_all` the output. Add the uncompressed length to the byte count and 1 to the Element count.
 3. **Check triggers** in this order (Requirement 4 criterion 6): batching disabled (Requirement 4 criterion 8), Element count equals the Batch_Record_Limit, byte count at least the Batch_Byte_Limit, and the Record ends its Batch_Key. Finalize on the first that holds.
 
-The age trigger runs in the same task: when `Clock::sleep` until `opened_at + Batch_Age_Limit` (monotonic) completes, the task finalizes. Shutdown finalizes every open Batch.
+The age trigger runs in the same task: when `Clock::sleep` until `opened_at + Batch_Age_Limit` (monotonic) completes, the task finalizes. The task also checks the remaining age before it takes each queued Record, so a Record never joins a Batch whose limit has already elapsed. Shutdown finalizes every open Batch.
 
 A failure in step 2 or 3 fails the Batch (see "Failing a Batch"). A later Record of the key opens a new Batch.
 
@@ -421,7 +473,7 @@ A failure in step 2 or 3 fails the Batch (see "Failing a Batch"). A later Record
    - `AlreadyExists`: fail the Batch (Requirement 2 criterion 3).
    - `NotFound` (a directory on the path was removed, for example by a Consumer): go back to step 3, up to 3 rename attempts in total, counting attempts made in an earlier Time_Bucket (Requirement 2 criterion 5).
    - Anything else, or a third failed attempt: fail the Batch.
-7. `sync_dir` the Time_Bucket, every directory created in step 5 in this or an earlier attempt for this Batch, and the parent of the highest one (Requirement 10 criterion 6).
+7. `sync_dir` the Time_Bucket, every directory created in step 5 in this or an earlier attempt for this Batch, and the parent of the highest one (Requirement 10 criterion 6). A `sync_dir` that fails with `NotFound` for a directory that is not on the destination chain of the file that landed is skipped: a Consumer removed that directory of an earlier attempt, and it was empty because the file landed elsewhere, so there is nothing to flush and no Record is lost. `NotFound` or any other error on the destination chain, and any other error elsewhere, fails the Batch.
 8. Send the Journal_Line (`ready/.../<file>` plus LF) to the journal task, then `DropManifest`. Requirement 9 criterion 11 is handled in the journal task (below). If that path reports failure, the task deletes every file in the Batch's manifest from the Ready_Area and logs the Batch as failed.
 9. Delete the Spill_Files of this Batch's Records that are still in the Tmp_Area (Requirement 5 criterion 8 of the http-capture spec).
 
@@ -452,7 +504,7 @@ Property 11 checks this with `FakeClock` and a `MemFs::on_call` hook that adds u
 
 ### Journal task
 
-- **Creation** (Requirement 9 criteria 1 and 2): read `Clock::now` and render it. `read_dir` the Journal_Directory. If any name starts with a timestamp not earlier than the candidate, use the latest such timestamp plus 1 ns. `create_new` `<ts>_<pid>.log` with mode `0o600`. At startup a failure is `StartupError::Journal`.
+- **Creation** (Requirement 9 criteria 1 and 2): read `Clock::now` and render it. `read_dir` the Journal_Directory. If the latest 26-character timestamp prefix among the names found, or the timestamp of the last Journal_File this task created (so that a file that an external tool removed or renamed away still counts), is not earlier than the candidate, use that latest timestamp plus 1 ns. `create_new` `<ts>_<pid>.log` with mode `0o600`. At startup a failure is `StartupError::Journal`.
 - **Append**: one `write_all` of the complete line (Requirement 9 criterion 4). No `sync_all`, ever (Requirement 9 criterion 10). The task keeps its `WritableFile` open for the life of the file and appends through that handle, never by path, so an external rename of the file does not redirect or stop the appends.
 - **Close** (Requirement 9 criterion 19): every closing path calls one `close_current` step, which drops the handle so that nothing is appended to that file afterwards. A replacement is created only after this step has returned, so a Journal_File with a later timestamp proves that the older file's handle is closed. Nothing is written at close.
 - **Rotation**, when enabled (Requirement 9 criterion 7): before appending a line, if the current file holds at least one line and either holds at least 64 MiB or was created at least one hour ago (monotonic), run `close_current`, then create the new file, then append the line there. The old file is left as it is.
@@ -471,9 +523,9 @@ Property 11 checks this with `FakeClock` and a `MemFs::on_call` hook that adds u
 2. `try_lock_exclusive(<spool>/lock, 0o600)`. `Ok(None)` gives `StartupError::AlreadyRunning`. Until this step succeeds, the writer creates, modifies, or deletes nothing in the Spool, apart from creating the lock file when it is missing (Requirement 2 criterion 15). The lock is held until the process exits.
 3. For `tmp`, `ready`, and `journal`: `create_dir` with 0700 when missing, and `metadata` to confirm a directory (Requirement 2 criteria 11 and 13).
 4. Compare `metadata(tmp).dev` and `metadata(ready).dev`. If they differ, return `CrossDevice` naming both (Requirement 2 criterion 12).
-5. `create_new`, `write_all`, `sync_all`, and `remove_file` of `tmp/check_<run>.tmp` (Requirement 2 criterion 13).
-6. **Collection** (Requirement 9 criterion 13): `read_dir(tmp)`. For each `manifest_*.tmp`, `read` it and, for each LF-terminated line that `layout::parse_ready_path` accepts as a Batch_File or Payload_File path under `ready/` (no `..`, no absolute path, every component in its grammar), `remove_file` it, ignoring `NotFound`. An unterminated final line is ignored. No Ready_Area directory is listed and no Journal_File is read.
-7. **Sweep** (Requirement 2 criterion 14, Requirement 7 criterion 4): `read_dir(tmp)` again and `remove_file` every Staging_File name, manifests included. A failure is logged with the path and cause, and startup continues (Requirement 7 criterion 5). Other names are left alone.
+5. `create_new`, `write_all`, `sync_all`, and `remove_file` of `tmp/check_<run>.tmp` (Requirement 2 criterion 13). Then `sync_dir(spool)`, which flushes the entries `tmp`, `ready`, `journal`, and `lock`, and, only when step 1 created the Spool directory, `sync_dir` of its parent, which flushes the Spool's own entry. A failure is `StartupError::Io` naming the directory. The reason is that the Time_Bucket flush chain of Requirement 10 criterion 6 stops at the highest directory a Batch created, so it never flushes `ready` or the Spool. Without this step a power loss could revert the whole Ready_Area, including files that earlier landings reported as durable. Property 24 checks it on an empty `MemFs`.
+6. **Collection** (Requirement 9 criterion 13): `read_dir(tmp)`. For each `manifest_*.tmp`, `read` it and, for each LF-terminated line that `layout::parse_ready_path` accepts as a Batch_File or Payload_File path under `ready/` (no `..`, no absolute path, every component in its grammar), `remove_file` it, ignoring `NotFound`. An unterminated final line is ignored, and so is a line that is not UTF-8. No Ready_Area directory is listed and no Journal_File is read. A manifest whose `read` fails (other than `NotFound`), or for which a `remove_file` of a named file fails (other than `NotFound`), is logged at `warn` with the path and cause, and collection goes on with the next line and the next manifest. Nothing is retried.
+7. **Sweep** (Requirement 2 criterion 14, Requirement 7 criterion 4): `read_dir(tmp)` again and `remove_file` every Staging_File name, a Landing_Manifest whose collection failed in step 6 included. A failure is logged with the path and cause, and startup continues (Requirement 7 criterion 5). Other names are left alone. The writer never retries: a Ready_Area file that step 6 could not delete stays, and the Consumer sees the Batch as a gap, as it does for any lost Batch.
 8. Create the first Journal_File.
 9. Spawn the dispatcher and journal tasks and return the handle.
 
@@ -692,7 +744,7 @@ Schema version rule (Requirement 5 criterion 14): removing a key, or changing a 
 
 ### Reference Elements
 
-One complete Element per kind, as one YAML stream. The same text is kept in `.kiro/steering/project/spool-format.md` and in `crates/mitm-spool/tests/fixtures/reference-elements.yaml`. The test `reference_elements.rs` builds the matching Records and requires `element::to_node` to produce these bytes exactly. While writing this design, the stream was checked with a script against the rules above: every value is double-quoted unless it is an integer or a boolean, every key fits Requirement 5 criterion 5, key order and required keys match the tables, identifiers split into their components, and payload lengths match the decoded data.
+One complete Element per kind, as one YAML stream. The same text is kept in `.kiro/steering/project/spool-format.md` and in `crates/mitm-spool/tests/fixtures/reference-elements.yaml`, and `reference_elements.rs` requires this copy in design.md to equal the fixture too, so a change to the stream edits all three together. The test `reference_elements.rs` builds the matching Records and requires `element::to_node` to produce these bytes exactly. While writing this design, the stream was checked with a script against the rules above: every value is double-quoted unless it is an integer or a boolean, every key fits Requirement 5 criterion 5, key order and required keys match the tables, identifiers split into their components, and payload lengths match the decoded data.
 
 ```yaml
 ---
@@ -1168,14 +1220,14 @@ Exit statuses use the existing constants: `EXIT_USAGE` (2) for settings and `EXI
 - **Failure injection**: Property 8 enumerates each `(Op, nth)` pair that a generated workload reaches and fails it once with `MemFs::fail_on`.
 - **Crash images**: Properties 23 and 24 use `MemFs::freeze_after` and `MemFs::crash_image`, then start a new `SpoolWriter` on the image. This is the in-memory form of killing the process at every call, as `testing-with-port-doubles.md` describes.
 - **Journal finality checks**: Property 29 reads the `MemFs` call log and tree with a reference reader in `tests/support/journal_reader.rs` that implements the Consumer contract (ignore a final unterminated fragment, classify a file final only by a later timestamp prefix). The tests rename the current Journal_File with the Port's `rename_no_replace`, which keeps the inode, so the writer's open handle keeps appending to the renamed file, as it does on the real filesystem. The SIGHUP test calls `SpoolHandle::rotate_journal` and `flush_for_test`. Append failures are injected with `MemFs::fail_on(Op::Write, nth)` on the journal path, and kills with `freeze_after`.
-- **Real kill**: `crates/mitm-logger/tests/spool_crash.rs` re-executes the test binary as a child with an environment variable that selects a kill point (before and after the Payload_File rename, before and after the Batch_File rename, and between the rename and the Journal_Line append). The child runs the Spool_Writer on `RealFileSystem` in a `tempfile` directory, through a wrapper `FileSystem` that, on the selected call, prints a kill-point marker to standard output and blocks forever. The parent reads the marker and kills the child with `Child::kill` (SIGKILL), which needs no `libc` call and no `unsafe` in the binary crate. The parent then starts a new Spool_Writer on the directory and checks the invariants of Requirement 10 criteria 1 to 4 and of Requirement 11 criterion 7, including that the earlier Journal_File is byte for byte unchanged. It lives in the binary crate because only that crate may use an Adapter.
+- **Real kill**: `crates/mitm-logger/tests/spool_crash.rs` re-executes the test binary as a child with an environment variable that selects a kill point (before and after the Payload_File rename, before and after the Batch_File rename, and between the rename and the Journal_Line append). The child runs the Spool_Writer on `RealFileSystem` in a `tempfile` directory, through a wrapper `FileSystem` that, on the selected call, prints a kill-point marker to standard output and blocks forever. The kill points are `BeforePayloadRename`, `AfterPayloadRename`, `BeforeBatchRename`, `AfterBatchRename`, `BetweenRenameAndJournalLine`, and `JournalOpen`, and the child runs the libtest harness with `--exact crash_child_entry`, which does nothing unless the environment variable selects a point. The parent reads the marker (with a 60-second watchdog on the child) and kills the child with `Child::kill` (SIGKILL), which needs no `libc` call and no `unsafe` in the binary crate. The parent then starts a new Spool_Writer on the directory and checks the invariants of Requirement 10 criteria 1 to 4 and of Requirement 11 criterion 7, including that the earlier Journal_File is byte for byte unchanged. It lives in the binary crate because only that crate may use an Adapter.
 - **Independent readers**: `tests/support/yaml12_saphyr.rs` uses `saphyr`, resolving scalars with the YAML 1.2 core schema, and `tests/support/yaml12_strict.rs` is a small strict reader written for the tests. Each is reduced to one common tree type. They share no scanner code. `tests/support/decode.rs` turns that tree back into a `Record`, and a test requires the two trees to be equal for every produced Batch_File. None of these is the emitter's own code. The emitter writes no `%YAML` directive (Requirement 5 criterion 1), and `saphyr` defaults to YAML 1.2 when no directive is present.
 - **Strict subset reader**: `yaml12_strict.rs` handles exactly this subset of YAML 1.2: `---` document markers, block mappings and block sequences with two-space indentation, double-quoted scalars with exactly the escape table of Requirement 5 criterion 4, plain non-negative decimal integers in range, plain `true` and `false`, and plain lowercase keys of 1 to 64 characters that are not in the excluded list of Requirement 5 criterion 5. It returns an error, with the line number, for anything else: a directive, tag, anchor, alias, flow collection, null or `~`, a comment, a single-quoted or plain string value, an escape outside the table, a duplicate key, an excluded or non-lowercase key, a tab, a byte order mark, an out-of-range or signed or non-decimal integer, or wrong indentation. Its own unit tests (`tests/yaml12_strict.rs`) feed it one accepted example per construct and one rejected input per item of that list, and require that every Batch_File the emitter produces for the synthetic Records is accepted, so the reader checks the emitter's discipline as well as its output.
 - **YAML-special header names and values**: header names and values are always string values of a `name` and a `value` entry (the reference Elements use this form, and the `http_exchange` reference Element carries the header names `yes`, `0o17`, and the empty string with the values `null`, `~`, and `12`), never mapping keys, so the key exclusion list of Requirement 5 criterion 5 cannot affect header coverage. The generator `yaml_special_headers` draws names and values from `yes`, `no`, `y`, `n`, `on`, `off`, `true`, `false`, `null`, `Null`, `~`, `0o17`, `0x1F`, `12`, `-3`, `1e3`, `.inf`, `.nan`, the empty string, whitespace-only strings, strings that start with `-`, `?`, `:`, `#`, `&`, `*`, `!`, `|`, `>`, `%`, `@`, or a backtick, strings with `: ` and ` #`, control characters, U+2028, U+FEFF, non-ASCII text, and non-UTF-8 bytes (written as base64 values).
 - **Escape table**: a test in `crates/mitm-spool/tests/escape_table.rs` (not in `yaml/scalar.rs`, because the two readers live in `tests/support/`, and `mitm-spool::yaml` is a `pub` module so the test can call `escape`) runs every code point from U+0000 to U+10FFFF, excluding surrogates, through `escape`, and parses each result with both YAML 1.2 readers.
-- **Reference Elements**: `tests/reference_elements.rs` checks that the fixture equals `element::to_node` output for the matching Records, that both YAML 1.2 readers parse it, and that the copy in `spool-format.md` equals the fixture byte for byte between its YAML fence markers.
+- **Reference Elements**: `tests/reference_elements.rs` checks that the fixture equals `element::to_node` output for the matching Records, that both YAML 1.2 readers parse it, and that the copies in `spool-format.md` and in this design.md equal the fixture byte for byte between their YAML fence markers (`spool_format_steering_copy_equals_the_fixture`, `design_copy_equals_the_fixture`).
 - **Adapter tests**: `crates/mitm-fs/tests/examples.rs` tests `create_dir`, `rename_no_replace` (including `AlreadyExists` with the target unchanged and `NotFound`), `read_dir`, `try_lock_exclusive` from two handles, and `FileMeta::dev` against a `tempfile` directory. `crates/mitm-testkit/tests/doubles.rs` tests the new `MemFs` methods and helpers, with the same error kinds as the Adapter.
-- **Binary tests**: `crates/mitm-logger/tests/spool_settings.rs` runs the binary with each invalid spool setting (exit 2) and with an unusable Spool path (exit 1), and `crates/mitm-logger/tests/spool_run.rs` starts `run` with a Spool path, sends SIGHUP and SIGTERM, and checks the Journal_Files (the first is unchanged once the second exists, and a Journal_File that the test renamed before SIGHUP receives its Journal_Lines until SIGHUP), an empty Tmp_Area, and exit 0. `spool_crash.rs` also checks that the next run creates a Journal_File that sorts after the newest Journal_File of the killed child.
+- **Binary tests**: `crates/mitm-logger/tests/spool_settings.rs` runs the binary with each invalid spool setting (exit 2) and with an unusable Spool path (exit 1), and `crates/mitm-logger/tests/spool_run.rs` starts `run` with a Spool path, sends SIGHUP and SIGTERM, and checks the Journal_Files (the first is unchanged once the second exists), an empty Tmp_Area, and exit 0. A second test in `spool_run.rs` needs a Batch_File, which a plain `run` does not write yet. It uses a test-only hook, `crates/mitm-logger/src/test_hook.rs`, compiled only under the `test-support` feature of `mitm-logger` (which enables `mitm-spool/test-support`) and turned on only by a self dev-dependency in `Cargo.toml`, so no default or release build contains it. When the environment variable `MITM_LOGGER_TEST_LAND_TRIGGER` names a path, the hook polls it and, each time the file exists, deletes it and appends one synthetic `session_close` Record; with `--batch-record-limit 1` that lands one Batch_File. The test renames the first Journal_File, lands a Batch_File and checks that the renamed file receives the Journal_Line, sends SIGHUP, lands another and checks that the new file receives that line and the renamed file nothing more (Requirement 9 criterion 9). `spool_crash.rs` also checks that the next run creates a Journal_File that sorts after the newest Journal_File of the killed child.
 
 ### Requirements coverage
 
@@ -1249,7 +1301,7 @@ Exit statuses use the existing constants: `EXIT_USAGE` (2) for settings and `EXI
 | 9.19 | Property 29, `examples_journal.rs::newest_journal_is_never_final` |
 | 10.1, 10.2, 10.3, 10.4 | Property 23, `spool_crash.rs` |
 | 10.5, 10.7 | Property 6 |
-| 10.6 | Property 24 |
+| 10.6 | Property 24; removed earlier-attempt directories are skipped by the flush: `landing.rs::a_removed_earlier_attempt_directory_is_skipped_by_the_flush`, `landing.rs::a_removed_directory_on_the_landed_chain_still_fails_the_batch`, Property 10 |
 | 10.8 | Property 24 |
 | 10.9 | Property 23, Property 24 |
 | 11.1 | All `mitm-spool` tests: synthetic Records only |
@@ -1280,10 +1332,13 @@ Exit statuses use the existing constants: `EXIT_USAGE` (2) for settings and `EXI
 | Property 22 | `crates/mitm-spool/tests/prop_compression.rs` |
 | Properties 23, 24 | `crates/mitm-spool/tests/prop_crash.rs` |
 | Property 25 | `crates/mitm-spool/tests/prop_startup.rs` |
-| Properties 26, 27, 29 |
-| Examples | `crates/mitm-spool/tests/examples_startup.rs`, `examples_batching.rs`, `examples_payload.rs`, `examples_journal.rs` |
+| Properties 26, 27, 29 | `crates/mitm-spool/tests/prop_journal.rs` |
+| Examples | `crates/mitm-spool/tests/examples_startup.rs`, `examples_batching.rs`, `examples_payload.rs`, `examples_journal.rs`, and `examples_runtime.rs` (one mixed workload from concurrent tasks on a multi-thread runtime) |
+| Escape table | `crates/mitm-spool/tests/escape_table.rs` |
 | Reference Elements | `crates/mitm-spool/tests/reference_elements.rs`, `tests/fixtures/reference-elements.yaml` |
-| Support code | `crates/mitm-spool/tests/yaml12_strict.rs` (unit tests of the strict reader), `crates/mitm-spool/tests/support/` (`records.rs`, `yaml12_saphyr.rs`, `yaml12_strict.rs`, `decode.rs`, `crash.rs`, `journal_reader.rs`) |
+| Harness checks | `crates/mitm-spool/tests/harness_smoke.rs` (log capture, spilled payload, journal reader, kill sweep), `yaml12_saphyr_smoke.rs` (the `saphyr` reader accepts and rejects what the emitter does and does not write), `decode.rs` (the Record decoder) |
+| Support code | `crates/mitm-spool/tests/yaml12_strict.rs` (unit tests of the strict reader), `crates/mitm-spool/tests/support/` (`records.rs`, `workload.rs`, `yaml12_saphyr.rs`, `yaml12_strict.rs`, `decode.rs`, `crash.rs`, `journal_reader.rs`, `log_capture.rs`) |
+| Timestamp oracle and identifiers | `crates/mitm-record/tests/prop_timestamp.rs`, `identifiers.rs` |
 | Port doubles | `crates/mitm-testkit/src/mem_fs.rs`, `crates/mitm-testkit/tests/doubles.rs` |
 | Adapter | `crates/mitm-fs/tests/examples.rs` |
 | Real kill, settings, run | `crates/mitm-logger/tests/spool_crash.rs`, `spool_settings.rs`, `spool_run.rs` |

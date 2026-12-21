@@ -399,20 +399,20 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Reason: stable is Rust 1.100.1 and CI installs it; the spool design uses `std::fs::File::try_lock` (stable since Rust 1.89), and there is no need to hold the older minimum
     - _Requirements: 1.2_
 
-- [ ] A6. Port additions and host types for the spool
+- [x] A6. Port additions and host types for the spool
   - Executed by tasks 1 and 2 of the spool tasks.md
   - Add `target.rs` (`NormalizedHost`, `HostError`, `is_plain_dns_name`) to `mitm-ports`; add `create_dir`, `rename_no_replace`, `read_dir`, `try_lock_exclusive`, the `Lock` type, and `FileMeta::dev` to the `FileSystem` Port; implement them in `mitm-fs` (`File::try_lock`, and `libc` for no-replace rename with `unsafe` confined to one Adapter module); add them, `freeze_after`, `crash_image`, `on_call`, device ids, `lock_held_elsewhere`, and `entries` to `MemFs`, with tests
   - The spool spec states the need; this task is checked when spool task 4 passes
   - _Amends Requirement 1 criteria 5, 7, and 16 (additive: no criterion changes)_
 
-- [ ] A7. Let `mitm-record` depend on `mitm-ports`
+- [x] A7. Let `mitm-record` depend on `mitm-ports`
   - Executed by task 3.1 of the spool tasks.md
   - Add `mitm-ports` to the dependencies of `mitm-record`, and change `RECORD_ALLOWED_DEPS` in `xtask/src/graph.rs`, its fixtures, and its tests in the same change
   - Requirement 1 criterion 16 already permits the Ports crate dependency; the `xtask` check was stricter than the requirement
   - This task is checked when spool task 4 passes
   - _Amends Requirement 1 criterion 16 (implementation of the existing text)_
 
-- [ ] A8. Spool settings and SIGHUP
+- [x] A8. Spool settings and SIGHUP
   - Executed by tasks 13.1 and 13.2 of the spool tasks.md
   - Add the nine `[spool]` settings, their flags, and their validation to the Config_File and the command line, register the spool's Graceful_Shutdown hook, and handle SIGHUP for journal rotation
   - Requirement 5 criterion 2 requires each spec to add its settings; SIGHUP is not a shutdown signal, so Requirement 5 criterion 4 is unchanged

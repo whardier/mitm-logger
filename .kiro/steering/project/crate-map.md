@@ -34,24 +34,24 @@ The general rules behind this map are in `practices/`. This file holds only what
 | `mitm-http2` | Wire_Crate | HTTP/2 frames and HPACK Passive_Parser |
 | `mitm-ws` | Wire_Crate | WebSocket frame Passive_Parser |
 | `mitm-sse` | Wire_Crate | Server-Sent Events splitter |
-| `mitm-ports` | Domain_Core | The Port traits: `Clock`, `FileSystem`, `WritableFile`, `ProxyTransport`, `TransportListener`, and the shared host types `NormalizedHost`, `HostError`, `Target` |
+| `mitm-ports` | Domain_Core | The Port traits: `Clock`, `FileSystem`, `WritableFile`, `ProxyTransport`, `TransportListener`, and the shared host types `NormalizedHost`, `HostError`, and `is_plain_dns_name`, in `target.rs` |
 | `mitm-record` | Domain_Core | Every Record type; re-exports `NormalizedHost` from `mitm-ports` |
 | `mitm-capture` | Domain_Core | Capture_Engine |
-| `mitm-spool` | Domain_Core | Spool_Writer |
+| `mitm-spool` | Domain_Core | Spool_Writer: layout, batching, YAML Elements, zstd compression, payload files, journal, startup and crash recovery. Depends on `mitm-ports`, `mitm-record`, `tokio`, `tracing`, and `zstd` |
 | `mitm-policy` | Domain_Core | Host_Filter and Redactor |
 | `mitm-ca` | Adapter | CA_Provider: CA persistence, loading, export, fingerprint |
 | `mitm-fs` | Adapter | The real filesystem Port |
 | `mitm-clock` | Adapter | The system clock Port, the only crate that reads `Instant::now` |
 | `mitm-intercept` | Adapter | Interceptor |
 | `mitm-testkit` | Test doubles | In-memory Ports: `MemFs`, `FakeClock`, and an in-memory transport |
-| `mitm-logger` | Binary | Composition root, command line, configuration, logging, signals |
+| `mitm-logger` | Binary | Composition root, command line, configuration, logging, signals. Also has an empty `src/lib.rs`, only so that its self dev-dependency (which enables the `test-support` feature) has a library target |
 | `xtask` | Tooling | `cargo xtask check`: layering, source scan, manifest and gitignore checks |
 
 The `fuzz/` directory at the repository root holds one more crate, `mitm-fuzz`, which has no row in the table because it is not a Workspace member. It has its own `[workspace]` table, its own `Cargo.lock`, and one `cargo-fuzz` target per Wire_Crate (`fuzz/fuzz_targets/http1.rs` for `mitm-http1`). It depends on `libfuzzer-sys` (purpose "test tooling") and on the Wire_Crates it exercises, by path, and on nothing else. `cargo xtask check` reads the Workspace only, so it does not see this crate: a reviewer checks its `Cargo.toml` against this paragraph and runs `cargo tree` in `fuzz/` to look for a Denied_Crate. A new Wire_Crate adds a target here, as `passive-parser-contract.md` requires.
 
 `mitm-record` and `mitm-ports` are counted with the Domain_Core by `xtask`, which keeps the list in `DOMAIN_CRATES` and `ADAPTER_CRATES` of `xtask/src/graph.rs`. Change that list when this table changes.
 
-`mitm-record` depends on `bytes` and on `mitm-ports`, and on nothing else: it may use the Ports crate for shared host types, which is why `NormalizedHost` is defined once in `mitm-ports` and re-exported by `mitm-record`. It uses no Port trait. Until the spool tasks relax the `record-dependencies` check of `xtask` (it still allows `bytes` only, in `RECORD_ALLOWED_DEPS` of `xtask/src/graph.rs`), the check reports that dependency, so the spool tasks change it in the same commit that adds the dependency. The Passive_Parser contract is owned by Requirement 1 of the wire-http1 spec. It is recorded in [Passive Parser Contract](passive-parser-contract.md), written when that spec's design.md was completed, under Requirement 6 criterion 1 of the foundation spec.
+`mitm-record` depends on `bytes` and on `mitm-ports`, and on nothing else except `proptest` in `[dev-dependencies]`, for its property tests: it may use the Ports crate for shared host types, which is why `NormalizedHost` is defined once in `mitm-ports` and re-exported by `mitm-record`. It uses no Port trait. `mitm-spool` takes the Record types from `mitm-record` and the Ports from `mitm-ports`, and depends on no Adapter and not on `mitm-capture`. Its `test-support` feature enables `SpoolHandle::flush_for_test` and is turned on only by dev-dependencies. The `record-dependencies` check of `xtask` allows exactly those two as normal and build dependencies (`RECORD_ALLOWED_DEPS` in `xtask/src/graph.rs`), allows `proptest` as a dev-only dependency (`RECORD_ALLOWED_DEV_DEPS`; a normal or build dependency on it is still reported), and reports any other dependency, including `mitm-spool`, `mitm-capture`, and an Adapter. The Passive_Parser contract is owned by Requirement 1 of the wire-http1 spec. It is recorded in [Passive Parser Contract](passive-parser-contract.md), written when that spec's design.md was completed, under Requirement 6 criterion 1 of the foundation spec.
 
 The dependency directions that hold:
 

@@ -6,7 +6,8 @@
 | CI on four targets and the `http1` fuzz job | Built | foundation and wire-http1 |
 | Trunk-based workflow and pull request template | Built | foundation (amendments A3 and A4) |
 | Fuzz targets for `mitm-http2`, `mitm-ws`, `mitm-sse` | Planned | http2 and ws-sse |
-| Integration, loopback, crash, and process tests | Designed, not built | relay and spool, section "Testing Strategy" of each design |
+| Spool crash, process, and independent-reader tests (`crates/mitm-spool/tests`, `crates/mitm-logger/tests/spool_crash.rs`, `spool_run.rs`, `spool_settings.rs`) | Built | [spool](../.kiro/specs/mitm-logger-spool/design.md), section "Testing Strategy" |
+| Relay integration and loopback tests over `MemTransport` and sockets | Designed, not built | [relay](../.kiro/specs/mitm-logger-relay/design.md), section "Testing Strategy" |
 
 This page says where to find each rule and how to run each check. It does not copy the rules. The README has the commands in short form.
 
@@ -48,7 +49,7 @@ The Workspace uses Rust edition 2024 with `rust-version = "1.100"`. Every Worksp
 
 The rules are in [testing-with-port-doubles.md](../.kiro/steering/practices/code-quality/testing-with-port-doubles.md) and [hexagonal-ports-and-adapters.md](../.kiro/steering/practices/code-quality/hexagonal-ports-and-adapters.md). A failing property test records its input in a `*.proptest-regressions` file beside the test, and later runs replay it first. Commit those files.
 
-The relay and spool designs add integration tests over `MemTransport` and loopback sockets, a crash test with a real process, and two independent YAML 1.2 readers. These are designed and not built. See "Testing Strategy" in each design.
+The spool spec has built its tests: kill-point sweeps over `MemFs` crash images, a crash test that re-executes the test binary and kills the child with SIGKILL (`crates/mitm-logger/tests/spool_crash.rs`), process tests of `run` with SIGHUP and SIGTERM (`spool_run.rs`, including a Journal_Line test that lands a synthetic Batch_File through the test-only hook of `crates/mitm-logger/src/test_hook.rs`, which only the `test-support` feature compiles and only a dev-dependency enables, so release builds do not contain it), and two independent YAML 1.2 readers (`saphyr` and a strict reader in `crates/mitm-spool/tests/support/`). The relay design adds integration tests over `MemTransport` and loopback sockets. Those are designed and not built. See "Testing Strategy" in each design.
 
 ## Fuzzing
 

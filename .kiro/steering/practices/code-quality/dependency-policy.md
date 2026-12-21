@@ -42,10 +42,17 @@ A direct dependency is permitted only for one of these purposes:
 - file-system primitives for no-replace rename and durable flush
 - test tooling
 
+Where each of the Spool's dependencies sits:
+
+- `zstd`, in `mitm-spool`, with `default-features = false` in the root table: the Batch_File compression codec.
+- `libc`, in `mitm-fs` only (an Adapter): `renameat2` with `RENAME_NOREPLACE` on Linux and `renamex_np` with `RENAME_EXCL` on macOS, because the standard library has no rename that refuses to replace. All `unsafe` of the Workspace is in `crates/mitm-fs/src/rename.rs`, which alone allows `unsafe_code`; the crate root denies it. No Domain_Core crate and no binary depends on `libc`.
+- `saphyr`, in `[dev-dependencies]` of `mitm-spool` only: an independent YAML 1.2 reader for tests. It pulls in `saphyr-parser`. It is test tooling and MUST NOT move to `[dependencies]`.
+- `tempfile`, in `[dev-dependencies]` only: temporary directories for Adapter and binary tests.
+
 Further rules:
 
 - A Wire_Crate depends on `bytes` only, and on `proptest` in test code.
-- The Spool_Writer writes YAML with a first-party emitter and depends on no YAML library outside test code.
+- The Spool_Writer writes YAML with a first-party emitter and depends on no YAML library outside test code. `saphyr` is allowed because a test reader must not share code with the writer it checks.
 - You MUST NOT add a dependency for a few lines of code. Prefer the standard library or a small local function, and justify any new direct dependency in the commit message.
 
 ## When Unsure
@@ -59,6 +66,7 @@ If a dependency fits no purpose above, or you cannot tell whether a library prov
 1. You MUST set `default-features = false` in the shared table for a crate whose default features reach beyond what the workspace needs, and MUST enable features per member (for example `tokio` with `rt` and `macros` in a domain crate, and `net`, `fs`, `time` in Adapters only).
 1. The one exception to rules 1 and 2 is the `fuzz/` crate, which is outside the Workspace and cannot inherit from `[workspace.dependencies]`. It pins `libfuzzer-sys` with `=` in its own `Cargo.toml`, and names Wire_Crates by path. It adds no other dependency, and `cargo tree` run in `fuzz/` MUST show no Denied_Crate, because `cargo xtask check` does not look there.
 1. You MUST list normal and build dependencies under `dependencies`, and test-only dependencies under `dev-dependencies`.
+1. You MUST add a dependency to a member's manifest in the same change as the code that uses it, and not before. An unused `[dependencies]` entry fails `cargo clippy -D warnings` through the `unused_dependencies` lint, and an unused shared entry through `unused_workspace_dependencies`, so a task that adds `zstd` or `libc` ahead of its code cannot pass CI. Add the entry to the root table and to the member when the first line that uses it lands.
 1. You MUST commit `Cargo.lock` for a workspace that ships a binary.
 
 ## Before and After

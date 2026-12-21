@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use cargo_metadata::Metadata;
+use cargo_metadata::{DependencyKind, Metadata};
 
 use crate::report::Violation;
 
@@ -25,7 +25,9 @@ pub const ADAPTER_CRATES: &[&str] = &["mitm-intercept", "mitm-ca", "mitm-fs", "m
 pub const BINARY_CRATE: &str = "mitm-logger";
 
 const RECORD_CRATE: &str = "mitm-record";
-const RECORD_ALLOWED_DEPS: &[&str] = &["bytes"];
+const RECORD_ALLOWED_DEPS: &[&str] = &["bytes", "mitm-ports"];
+/// Crates that `mitm-record` may depend on in `[dev-dependencies]` only, for its tests.
+const RECORD_ALLOWED_DEV_DEPS: &[&str] = &["proptest"];
 const SPOOL_CRATE: &str = "mitm-spool";
 const CAPTURE_CRATE: &str = "mitm-capture";
 
@@ -57,6 +59,39 @@ pub fn from_metadata(metadata: &Metadata) -> Graph {
     graph
 }
 
+/// Package name to the names of the direct dependencies that it uses only as development
+/// dependencies (every dependency kind of the edge is `dev`).
+pub fn dev_only_from_metadata(metadata: &Metadata) -> Graph {
+    let names: BTreeMap<_, _> = metadata
+        .packages
+        .iter()
+        .map(|package| (&package.id, package.name.to_string()))
+        .collect();
+    let mut graph = Graph::new();
+    let Some(resolve) = &metadata.resolve else {
+        return graph;
+    };
+    for node in &resolve.nodes {
+        let Some(name) = names.get(&node.id) else {
+            continue;
+        };
+        let deps = node
+            .deps
+            .iter()
+            .filter(|dep| {
+                !dep.dep_kinds.is_empty()
+                    && dep
+                        .dep_kinds
+                        .iter()
+                        .all(|info| info.kind == DependencyKind::Development)
+            })
+            .filter_map(|dep| names.get(&dep.pkg).cloned())
+            .collect();
+        graph.insert(name.clone(), deps);
+    }
+    graph
+}
+
 /// Every crate reachable from `start` by one or more edges.
 pub fn reachable(graph: &Graph, start: &str) -> BTreeSet<String> {
     let mut seen = BTreeSet::new();
@@ -74,8 +109,13 @@ pub fn reachable(graph: &Graph, start: &str) -> BTreeSet<String> {
     seen
 }
 
-/// Runs the layering checks. `manifest_of` maps a crate name to its `Cargo.toml` path.
-pub fn check_graph(graph: &Graph, manifest_of: impl Fn(&str) -> PathBuf) -> Vec<Violation> {
+/// Runs the layering checks. `dev_only` holds the dependencies that each crate uses only as
+/// development dependencies, and `manifest_of` maps a crate name to its `Cargo.toml` path.
+pub fn check_graph(
+    graph: &Graph,
+    dev_only: &Graph,
+    manifest_of: impl Fn(&str) -> PathBuf,
+) -> Vec<Violation> {
     let mut violations = Vec::new();
 
     for &domain in DOMAIN_CRATES {
@@ -95,11 +135,19 @@ pub fn check_graph(graph: &Graph, manifest_of: impl Fn(&str) -> PathBuf) -> Vec<
 
     if let Some(deps) = graph.get(RECORD_CRATE) {
         for dep in deps {
-            if !RECORD_ALLOWED_DEPS.contains(&dep.as_str()) {
+            let is_dev_only = dev_only
+                .get(RECORD_CRATE)
+                .is_some_and(|deps| deps.contains(dep));
+            let allowed = RECORD_ALLOWED_DEPS.contains(&dep.as_str())
+                || (is_dev_only && RECORD_ALLOWED_DEV_DEPS.contains(&dep.as_str()));
+            if !allowed {
                 violations.push(Violation::new(
                     manifest_of(RECORD_CRATE),
                     "record-dependencies",
-                    format!("{RECORD_CRATE} depends on {dep}, but may depend only on bytes"),
+                    format!(
+                        "{RECORD_CRATE} depends on {dep}, but may depend only on bytes and \
+                         mitm-ports, and on proptest in [dev-dependencies]"
+                    ),
                 ));
             }
         }
@@ -135,7 +183,11 @@ mod tests {
     }
 
     fn rules(graph: &Graph) -> Vec<String> {
-        check_graph(graph, |name| PathBuf::from(name))
+        rules_with_dev(graph, &Graph::new())
+    }
+
+    fn rules_with_dev(graph: &Graph, dev_only: &Graph) -> Vec<String> {
+        check_graph(graph, dev_only, |name| PathBuf::from(name))
             .into_iter()
             .map(|violation| format!("{}:{}", violation.rule, violation.file.display()))
             .collect()
@@ -148,10 +200,47 @@ mod tests {
             ("mitm-fs", &["mitm-ports"]),
             ("mitm-spool", &["mitm-record", "mitm-ports"]),
             ("mitm-capture", &["mitm-record"]),
-            ("mitm-record", &["bytes"]),
+            ("mitm-record", &["bytes", "mitm-ports"]),
             ("mitm-ports", &[]),
         ]);
         assert!(rules(&clean).is_empty());
+    }
+
+    #[test]
+    fn record_depending_on_spool_capture_or_an_adapter_is_reported() {
+        for forbidden in ["mitm-spool", "mitm-capture", "mitm-fs"] {
+            let bad = graph(&[
+                ("mitm-record", &["mitm-ports", forbidden]),
+                (forbidden, &[]),
+                ("mitm-ports", &[]),
+            ]);
+            assert!(
+                rules(&bad).contains(&"record-dependencies:mitm-record".to_string()),
+                "{forbidden} not reported"
+            );
+        }
+    }
+
+    #[test]
+    fn record_may_use_proptest_only_as_a_dev_dependency() {
+        let with_proptest = graph(&[
+            ("mitm-record", &["bytes", "mitm-ports", "proptest"]),
+            ("proptest", &[]),
+        ]);
+        let dev = graph(&[("mitm-record", &["proptest"])]);
+        assert!(rules_with_dev(&with_proptest, &dev).is_empty());
+        // A normal or build dependency on proptest is still reported.
+        assert_eq!(rules(&with_proptest), ["record-dependencies:mitm-record"]);
+    }
+
+    #[test]
+    fn record_dev_dependency_other_than_proptest_is_reported() {
+        let bad = graph(&[("mitm-record", &["bytes", "serde"])]);
+        let dev = graph(&[("mitm-record", &["serde"])]);
+        assert_eq!(
+            rules_with_dev(&bad, &dev),
+            ["record-dependencies:mitm-record"]
+        );
     }
 
     #[test]

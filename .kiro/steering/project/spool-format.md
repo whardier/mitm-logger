@@ -6,7 +6,7 @@ tags:
 inclusion: fileMatch
 fileMatchPattern: "crates/mitm-spool/**,crates/mitm-record/**,crates/mitm-capture/**"
 applicableTo:
-version: 1.2.0
+version: 1.2.1
 ---
 
 ## Core Principle
@@ -18,10 +18,10 @@ The normative per-kind key tables are in "Element schema, version 1" of `.kiro/s
 ## RULES
 
 1. You MUST write YAML only through the first-party emitter in `mitm-spool::yaml`. You MUST NOT add a YAML library outside `[dev-dependencies]` (Requirement 2 criterion 5 of the foundation spec).
-1. You MUST write every string as a double-quoted scalar with exactly the escapes of Requirement 5 criterion 4 of the spool spec, every key as a plain lowercase identifier of 1 to 64 characters that is not `y`, `n`, `yes`, `no`, `on`, `off`, `true`, `false`, or `null`, and every other scalar as a plain decimal integer from 0 to 9,007,199,254,740,991 or as `true` or `false`.
-1. You MUST begin every Element with the envelope keys `kind`, `schema_version`, `record_id`, `capture_time`, `session_id`, and `host`, followed by `connection_id` and `sequence` for `ws_*` and `sse_*` kinds, `sequence` for `session_*` kinds, and `exchange` where the Element carries an Exchange_Number. You MUST NOT reuse an envelope key name with another meaning.
+1. You MUST write every string as a double-quoted scalar with exactly the escapes of Requirement 5 criterion 4 of the spool spec, every key as a plain identifier of 1 to 64 characters that begins with a lowercase letter, continues with lowercase letters, digits, or `_`, and is not `y`, `n`, `yes`, `no`, `on`, `off`, `true`, `false`, or `null`, and every other scalar as a plain decimal integer from 0 to 9,007,199,254,740,991 or as `true` or `false`.
+1. You MUST begin every Element with the envelope keys `kind`, `schema_version`, `record_id`, `capture_time`, `session_id`, and `host`, followed by `connection_id` and `sequence` for `ws_*` and `sse_*` kinds, `sequence` for `session_*` kinds, and `exchange` where the Element carries an Exchange_Number. A `session_switch` Element may also carry `connection_id`, after its own keys, and not in the envelope position. You MUST NOT reuse an envelope key name with another meaning.
 1. You MUST write header fields, Trailers, and HTTP/2 settings as sequences in received order, one item per field, never as a mapping keyed by name.
-1. You MUST write a header name and a header value only as double-quoted string values of the `name` and `value` entries of a sequence item, and MUST NOT use a header name as a mapping key. The key rules (plain lowercase identifiers that are not `y`, `n`, `yes`, `no`, `on`, `off`, `true`, `false`, or `null`) then never apply to header names, and a header named `yes`, `null`, `y`, `on`, `~`, `0o17`, `12`, or `.inf`, an empty name, or a name with non-ASCII or binary bytes round-trips verbatim.
+1. You MUST write a header name and a header value only as double-quoted string values of the `name` and `value` entries of a sequence item, and MUST NOT use a header name as a mapping key. The key rules (plain identifiers that are not `y`, `n`, `yes`, `no`, `on`, `off`, `true`, `false`, or `null`) then never apply to header names, and a header named `yes`, `null`, `y`, `on`, `~`, `0o17`, `12`, or `.inf`, an empty name, or a name with non-ASCII or binary bytes round-trips verbatim.
 1. You MUST write a captured byte string that is not a payload, and the `host` envelope value, as a string when it is valid UTF-8, and otherwise as `{encoding: "base64", data: ...}`. You MUST write a payload as `{encoding, length, data}` with `utf8` or `base64`, or as `{encoding: "file", length, path}` when it is larger than the Inline_Payload_Limit.
 1. You MUST omit a key whose value is absent, and MUST NOT write a null. An empty string or empty sequence means the value was present and empty.
 1. You MUST add a new key, or a new kind, to the schema tables of the spool spec's design.md and to the reference Elements here in the same change that writes it, with a reference Element that shows it.
@@ -64,7 +64,7 @@ A Journal_File lists, one per line, the Batch_Files that a run moved into the Re
 ### Reading rules for a Consumer
 
 1. Read the file line by line. Ignore trailing bytes that no LF follows. Treat every other line as a Journal_Line, a path relative to the Spool path that begins with `ready/`.
-1. A Journal_File is **final** exactly when the Journal_Directory holds a Journal_File with a later 26-character timestamp (compare the timestamp prefix of the names, not the whole names). The Spool_Writer creates a newer file only after it has closed the older one and appends only to the newest one, so it appends nothing to a final file, and a Consumer or an external tool such as logrotate may read it to the end, compress it, move it, or delete it.
+1. A Journal_File is **final** exactly when the Journal_Directory holds a Journal_File with a later 26-character timestamp (compare the timestamp prefix of the names, not the whole names; the timestamp has a fixed width, so a text comparison orders it). Each new name's timestamp is later than every Journal_File timestamp already in the directory, even when the clock has stepped back. The Spool_Writer creates a newer file only after it has closed the older one and appends only to the newest one, so it appends nothing to a final file, and a Consumer or an external tool such as logrotate may read it to the end, compress it, move it, or delete it.
 1. The newest Journal_File is **never assumed final**: a running process may still append to it, it may be idle, or its process may have died. A Consumer cannot tell these apart and does not need to. It reads the lines it has not read and treats the file as done only when a newer file exists.
 1. A rename never makes a file final. The writer holds its file open and keeps appending to it under whatever name an external tool gave it until it handles SIGHUP, so "rename, then SIGHUP" races. The existence of a newer Journal_File is the acknowledgement that the writer handled the rotation or SIGHUP and closed the older file's handle. An external tool sends SIGHUP and then waits until a newer Journal_File exists before it compresses, moves, or deletes the older one, or uses `delaycompress` so that compression happens one cycle later. `copytruncate` is not supported.
 

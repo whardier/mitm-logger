@@ -8,3 +8,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+bytes.workspace = true
+mitm-ports.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

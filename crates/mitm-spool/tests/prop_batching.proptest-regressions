@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5ce2ab4d83141246f00d1f35b6f3c24676772ea66803c30f45ac810d0217d451 # shrinks to steps = [Tick(1799000), Tick(1000), Tick(1800000), Emit(0), Emit(0)]
+cc 9c22df791b0b33f5978e067f9bd198fe6a59cd939052c5852fde749e83844e94 # shrinks to mode = PerHost, batching = true, record_limit = 2, byte_limit = 423, age_secs = 1, plans = [StreamPlan { kind: Sse, host: 0, len: 2, closes: false }], acts = [Emit(0), Emit(0)]

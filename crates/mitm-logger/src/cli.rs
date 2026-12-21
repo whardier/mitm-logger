@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
-use crate::config::{LogFormat, LogLevel, Overrides};
+use crate::config::{LogFormat, LogLevel, Overrides, SpoolOverrides};
 
 /// Parses a `--log-level` value into the real [`LogLevel`] type.
 fn parse_log_level(value: &str) -> Result<LogLevel, String> {
@@ -72,6 +72,82 @@ pub struct GlobalArgs {
     /// Overrides `log.format` of the configuration file. Defaults to `text`.
     #[arg(long, global = true, value_name = "FORMAT", value_parser = parse_log_format)]
     pub log_format: Option<LogFormat>,
+
+    /// Directory of the Spool that receives the captured extract files.
+    ///
+    /// Overrides `spool.path` of the configuration file. Must be an absolute path. Without a
+    /// Spool path there is no Spool and nothing is written.
+    #[arg(long, global = true, value_name = "DIR")]
+    pub spool_path: Option<PathBuf>,
+
+    /// Group Records into Batch_Files: true or false.
+    ///
+    /// Overrides `spool.batching` of the configuration file. Defaults to `true`.
+    #[arg(long, global = true, value_name = "BOOL")]
+    pub batching: Option<bool>,
+
+    /// Number of Records at which a Batch is finalized, from 1 to 1000000.
+    ///
+    /// Overrides `spool.batch_record_limit` of the configuration file. Defaults to `1000`.
+    #[arg(
+        long,
+        global = true,
+        value_name = "COUNT",
+        allow_negative_numbers = true
+    )]
+    pub batch_record_limit: Option<i64>,
+
+    /// Seconds after which an open Batch is finalized, from 1 to 3600.
+    ///
+    /// Overrides `spool.batch_age_limit` of the configuration file. Defaults to `60`.
+    #[arg(
+        long,
+        global = true,
+        value_name = "SECONDS",
+        allow_negative_numbers = true
+    )]
+    pub batch_age_limit: Option<i64>,
+
+    /// Serialized size in bytes at which a Batch is finalized, at least 1.
+    ///
+    /// Overrides `spool.batch_byte_limit` of the configuration file. Defaults to `67108864`.
+    #[arg(
+        long,
+        global = true,
+        value_name = "BYTES",
+        allow_negative_numbers = true
+    )]
+    pub batch_byte_limit: Option<i64>,
+
+    /// Size in bytes up to which a payload is written inline, at least 0.
+    ///
+    /// A larger payload is stored as a separate payload file. Overrides
+    /// `spool.inline_payload_limit` of the configuration file. Defaults to `1048576`.
+    #[arg(
+        long,
+        global = true,
+        value_name = "BYTES",
+        allow_negative_numbers = true
+    )]
+    pub inline_payload_limit: Option<i64>,
+
+    /// Compress Batch_Files with zstd: true or false.
+    ///
+    /// Overrides `spool.compression` of the configuration file. Defaults to `false`.
+    #[arg(long, global = true, value_name = "BOOL")]
+    pub compression: Option<bool>,
+
+    /// How session records are batched: per-host or per-session.
+    ///
+    /// Overrides `spool.session_batching` of the configuration file. Defaults to `per-host`.
+    #[arg(long, global = true, value_name = "MODE")]
+    pub session_batching: Option<String>,
+
+    /// Start a new journal file on SIGHUP and on its own schedule: true or false.
+    ///
+    /// Overrides `spool.journal_rotation` of the configuration file. Defaults to `true`.
+    #[arg(long, global = true, value_name = "BOOL")]
+    pub journal_rotation: Option<bool>,
 }
 
 /// The commands of `mitm-logger`.
@@ -132,6 +208,17 @@ impl Cli {
             ca_path: self.global.ca_path.clone(),
             log_level: self.global.log_level,
             log_format: self.global.log_format,
+            spool: SpoolOverrides {
+                path: self.global.spool_path.clone(),
+                batching: self.global.batching,
+                batch_record_limit: self.global.batch_record_limit,
+                batch_age_limit: self.global.batch_age_limit,
+                batch_byte_limit: self.global.batch_byte_limit,
+                inline_payload_limit: self.global.inline_payload_limit,
+                compression: self.global.compression,
+                session_batching: self.global.session_batching.clone(),
+                journal_rotation: self.global.journal_rotation,
+            },
         }
     }
 }
@@ -186,6 +273,48 @@ mod tests {
     }
 
     #[test]
+    fn spool_flags_parse_with_explicit_booleans_and_negative_numbers() {
+        let cli = parse(&[
+            "--spool-path",
+            "/s",
+            "--batching",
+            "false",
+            "--batch-record-limit",
+            "-5",
+            "--batch-age-limit",
+            "30",
+            "--batch-byte-limit",
+            "1024",
+            "--inline-payload-limit",
+            "0",
+            "--compression",
+            "true",
+            "--session-batching",
+            "per-session",
+            "run",
+            "--journal-rotation",
+            "false",
+        ])
+        .expect("parses");
+        let spool = cli.overrides().spool;
+        assert_eq!(spool.path, Some(PathBuf::from("/s")));
+        assert_eq!(spool.batching, Some(false));
+        assert_eq!(spool.batch_record_limit, Some(-5));
+        assert_eq!(spool.batch_age_limit, Some(30));
+        assert_eq!(spool.batch_byte_limit, Some(1024));
+        assert_eq!(spool.inline_payload_limit, Some(0));
+        assert_eq!(spool.compression, Some(true));
+        assert_eq!(spool.session_batching.as_deref(), Some("per-session"));
+        assert_eq!(spool.journal_rotation, Some(false));
+        assert_eq!(
+            parse(&[]).expect("parses").overrides().spool,
+            SpoolOverrides::default()
+        );
+        assert!(parse(&["--batching", "maybe"]).is_err());
+        assert!(parse(&["--batching"]).is_err());
+    }
+
+    #[test]
     fn export_defaults_to_pem_on_stdout() {
         let cli = parse(&["ca", "export"]).expect("parses");
         assert_eq!(
@@ -233,6 +362,15 @@ mod tests {
             "--ca-path",
             "--log-level",
             "--log-format",
+            "--spool-path",
+            "--batching",
+            "--batch-record-limit",
+            "--batch-age-limit",
+            "--batch-byte-limit",
+            "--inline-payload-limit",
+            "--compression",
+            "--session-batching",
+            "--journal-rotation",
         ] {
             assert!(help.contains(needle), "missing {needle}: {help}");
         }

@@ -35,7 +35,10 @@ repository = "https://github.com/whardier/mitm-logger"
 mitm-ca = { path = "crates/mitm-ca" }
 mitm-clock = { path = "crates/mitm-clock" }
 mitm-fs = { path = "crates/mitm-fs" }
+mitm-logger = { path = "crates/mitm-logger" }
 mitm-ports = { path = "crates/mitm-ports" }
+mitm-record = { path = "crates/mitm-record" }
+mitm-spool = { path = "crates/mitm-spool" }
 mitm-testkit = { path = "crates/mitm-testkit" }
 
 # Async runtime. No default features and no feature list here: Domain_Core crates enable
@@ -45,6 +48,9 @@ tokio-util = { version = "0.7", default-features = false }
 
 # Byte buffers.
 bytes = "1.12"
+
+# Compression codec for Batch_Files (mitm-spool). The C library is built and linked statically.
+zstd = { version = "0.14", default-features = false }
 
 # Command line, configuration, logging.
 clap = { version = "4.6", features = ["derive"] }
@@ -60,7 +66,12 @@ pem = "4.0"
 sha2 = "0.11"
 time = "0.3"
 
+# File-system primitives (no-replace rename in mitm-fs).
+libc = "0.2"
+
 # Test and tooling.
 proptest = "1.12"
 tempfile = "3.27"
 cargo_metadata = "0.23"
+# Test-only YAML 1.2 reader (core schema) for mitm-spool; it pulls in saphyr-parser.
+saphyr = "0.4.1"

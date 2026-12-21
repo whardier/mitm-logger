@@ -57,6 +57,15 @@ During `ca init`, the temporary files are named `.ca-key.pem.tmp.<pid>` and `.ca
 | CA path | `ca.path` | `--ca-path` | `<user config dir>/mitm-logger/ca` | An absolute, non-empty path |
 | Log level | `log.level` | `--log-level` | `info` | `error`, `warn`, `info`, `debug`, `trace` |
 | Log format | `log.format` | `--log-format` | `text` | `text`, `json` |
+| Spool path | `spool.path` | `--spool-path` | none: no Spool | An absolute, non-empty path |
+| Batching | `spool.batching` | `--batching` | `true` | `true`, `false` |
+| Batch_Record_Limit | `spool.batch_record_limit` | `--batch-record-limit` | `1000` | Whole number 1 to 1,000,000 |
+| Batch_Age_Limit | `spool.batch_age_limit` | `--batch-age-limit` | `60` (seconds) | Whole number 1 to 3,600 |
+| Batch_Byte_Limit | `spool.batch_byte_limit` | `--batch-byte-limit` | `67108864` (64 MiB) | Whole number of at least 1 |
+| Inline_Payload_Limit | `spool.inline_payload_limit` | `--inline-payload-limit` | `1048576` (1 MiB) | Whole number of at least 0 |
+| Compression | `spool.compression` | `--compression` | `false` | `true`, `false` |
+| Session batching | `spool.session_batching` | `--session-batching` | `per-host` | `per-host`, `per-session` |
+| Journal rotation | `spool.journal_rotation` | `--journal-rotation` | `true` | `true`, `false` |
 
 The Config_File is read from `--config`, or from `<user config dir>/mitm-logger/config.toml`. A missing file at the default path means no file. A missing file named by `--config` is an error. The `--config`, `--ca-path`, `--log-level`, and `--log-format` flags are accepted before or after any subcommand. A bare `mitm-logger` runs `run`.
 

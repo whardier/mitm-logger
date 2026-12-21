@@ -7,13 +7,17 @@
 use std::fmt;
 use std::io::{self, Write};
 use std::path::Path;
+use std::sync::Arc;
 
 use mitm_ca::{CaError, CaPaths, LoadedCa, export_der, export_pem, init_ca, load_ca};
 use mitm_ports::{Clock, FileSystem, WritableFile};
+use mitm_record::ids::{IdGenerator, RunId};
+use mitm_spool::SpoolWriter;
+use mitm_spool::error::StartupError;
 
 use crate::cli::ExportFormat;
 use crate::config::{ConfigError, LogFormat, LogLevel, SettingError, Settings};
-use crate::shutdown::{Shutdown, SignalSource};
+use crate::shutdown::{HangupSource, Shutdown, SignalSource};
 
 /// Exit status of a successful command.
 pub const EXIT_SUCCESS: i32 = 0;
@@ -40,6 +44,8 @@ pub enum CommandError {
     Output { target: String, source: io::Error },
     /// The logging subscriber could not be installed.
     Logging(String),
+    /// The Spool could not be started.
+    Spool(StartupError),
 }
 
 impl CommandError {
@@ -47,9 +53,10 @@ impl CommandError {
     pub fn exit_status(&self) -> i32 {
         match self {
             CommandError::Setting(_) | CommandError::Config(_) => EXIT_USAGE,
-            CommandError::Ca(_) | CommandError::Output { .. } | CommandError::Logging(_) => {
-                EXIT_FAILURE
-            }
+            CommandError::Ca(_)
+            | CommandError::Output { .. }
+            | CommandError::Logging(_)
+            | CommandError::Spool(_) => EXIT_FAILURE,
         }
     }
 }
@@ -64,6 +71,7 @@ impl fmt::Display for CommandError {
                 write!(f, "cannot write to {target}: {source}")
             }
             CommandError::Logging(message) => write!(f, "cannot initialize logging: {message}"),
+            CommandError::Spool(error) => write!(f, "{error}"),
         }
     }
 }
@@ -76,6 +84,7 @@ impl std::error::Error for CommandError {
             CommandError::Ca(error) => Some(error),
             CommandError::Output { source, .. } => Some(source),
             CommandError::Logging(_) => None,
+            CommandError::Spool(error) => Some(error),
         }
     }
 }
@@ -89,6 +98,12 @@ impl From<SettingError> for CommandError {
 impl From<ConfigError> for CommandError {
     fn from(error: ConfigError) -> Self {
         CommandError::Config(error)
+    }
+}
+
+impl From<StartupError> for CommandError {
+    fn from(error: StartupError) -> Self {
+        CommandError::Spool(error)
     }
 }
 
@@ -179,32 +194,100 @@ async fn write_file<F: FileSystem>(fs: &F, path: &Path, bytes: &[u8]) -> Result<
         .map_err(|source| output_error(&target, source))
 }
 
-/// `run`: validates the settings, installs logging, loads the CA, logs `ca loaded`, and waits
-/// for a shutdown signal. Returns the exit status of the shutdown.
+/// `run`: validates the settings, installs logging, loads the CA, logs `ca loaded`, starts the
+/// Spool_Writer when a Spool path is set, and waits for a shutdown signal. Returns the exit
+/// status of the shutdown.
 ///
-/// `install_logging` is called once, after validation and before the CA load.
-pub async fn run<F, C, S>(
-    fs: &F,
-    clock: &C,
+/// `install_logging` is called once, after validation and before the CA load. `read_run_id`
+/// is called only when a Spool path is set, after the CA load, and its `RunId` seeds the
+/// identifiers of the run. The writer starts before any listener. A `StartupError` is logged
+/// and returned, which the binary maps to exit status 1. SIGHUP from `hangups` rotates the
+/// Journal_File and does not start a shutdown; Graceful_Shutdown calls `SpoolHandle::shutdown`
+/// through a registered hook.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the composition root passes each Port"
+)]
+pub async fn run<F, C, S, H>(
+    fs: Arc<F>,
+    clock: Arc<C>,
     settings: &Settings,
     install_logging: impl FnOnce(LogLevel, LogFormat) -> Result<(), String>,
+    read_run_id: impl FnOnce() -> io::Result<RunId>,
+    pid: u32,
     signals: &mut S,
+    hangups: &mut H,
 ) -> Result<i32, CommandError>
 where
-    F: FileSystem,
-    C: Clock,
+    F: FileSystem + 'static,
+    F::File: 'static,
+    C: Clock + 'static,
     S: SignalSource,
+    H: HangupSource,
 {
     settings.validate()?;
     install_logging(settings.log_level, settings.log_format).map_err(CommandError::Logging)?;
     let paths = CaPaths::new(&settings.ca_path);
-    let ca = load_ca(fs, clock, &paths).await?;
+    let ca = load_ca(&*fs, &*clock, &paths).await?;
     tracing::info!(
         ca_fingerprint = %ca.fingerprint,
         ca_path = %paths.dir.display(),
         "ca loaded"
     );
-    Ok(Shutdown::new().run(signals).await)
+
+    let mut shutdown = Shutdown::new();
+    let spool = match &settings.spool {
+        None => None,
+        Some(config) => {
+            let run_id = read_run_id().map_err(|source| output_error("/dev/urandom", source))?;
+            let ids = Arc::new(IdGenerator::new(run_id));
+            let started = SpoolWriter::start(
+                Arc::clone(&fs),
+                Arc::clone(&clock),
+                Some(config.clone()),
+                Arc::clone(&ids),
+                pid,
+            )
+            .await;
+            match started {
+                Ok(handle) => {
+                    tracing::info!(spool_path = %config.path.display(), "spool writer started");
+                    #[cfg(feature = "test-support")]
+                    if let Some(handle) = &handle {
+                        crate::test_hook::spawn(handle.clone(), ids, Arc::clone(&clock));
+                    }
+                    handle
+                }
+                Err(error) => {
+                    tracing::error!(
+                        spool_path = %config.path.display(),
+                        error = %error,
+                        "spool writer failed to start"
+                    );
+                    return Err(CommandError::Spool(error));
+                }
+            }
+        }
+    };
+    if let Some(handle) = &spool {
+        let handle = handle.clone();
+        shutdown.register("spool", move || handle.shutdown());
+    }
+
+    let shutdown_run = shutdown.run(signals);
+    tokio::pin!(shutdown_run);
+    loop {
+        tokio::select! {
+            status = &mut shutdown_run => return Ok(status),
+            () = hangups.next() => match &spool {
+                Some(handle) => {
+                    tracing::info!("SIGHUP received, rotating the journal");
+                    handle.rotate_journal();
+                }
+                None => tracing::debug!("SIGHUP received, no spool to rotate"),
+            },
+        }
+    }
 }
 
 #[cfg(test)]
@@ -364,11 +447,58 @@ mod tests {
         assert!(out.is_empty());
     }
 
+    /// A subscriber that discards its output. Every test that calls `run` installs one, so that
+    /// concurrent tests never leave the `ca loaded` callsite cached as disabled.
+    fn quiet() -> impl tracing::Subscriber + Send + Sync + 'static {
+        build_subscriber(LogLevel::Info, LogFormat::Text, CaptureWriter::new())
+    }
+
+    struct NoHangups;
+
+    impl HangupSource for NoHangups {
+        async fn next(&mut self) {
+            std::future::pending::<()>().await;
+        }
+    }
+
+    struct HangupChannel(mpsc::UnboundedReceiver<()>);
+
+    impl HangupSource for HangupChannel {
+        async fn next(&mut self) {
+            match self.0.recv().await {
+                Some(()) => {}
+                None => std::future::pending().await,
+            }
+        }
+    }
+
+    fn no_run_id() -> io::Result<RunId> {
+        Err(io::Error::other(
+            "the run id must not be read without a Spool path",
+        ))
+    }
+
+    fn journal_names(spool: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(spool.join("journal"))
+            .expect("journal dir")
+            .map(|entry| {
+                entry
+                    .expect("entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
     fn settings(ca_path: PathBuf) -> Settings {
         Settings {
             ca_path,
             log_level: LogLevel::Info,
             log_format: LogFormat::Text,
+            spool: None,
         }
     }
 
@@ -382,11 +512,14 @@ mod tests {
         let subscriber = build_subscriber(LogLevel::Info, LogFormat::Text, sink.clone());
 
         let status = run(
-            &RealFileSystem::new(),
-            &SystemClock::new(),
+            Arc::new(RealFileSystem::new()),
+            Arc::new(SystemClock::new()),
             &settings(env.paths.dir.clone()),
             |_, _| Ok(()),
+            no_run_id,
+            1,
             &mut Channel(rx),
+            &mut NoHangups,
         )
         .with_subscriber(subscriber)
         .await
@@ -405,15 +538,19 @@ mod tests {
         let (_tx, rx) = mpsc::unbounded_channel();
         let mut logging_called = false;
         let error = run(
-            &RealFileSystem::new(),
-            &SystemClock::new(),
+            Arc::new(RealFileSystem::new()),
+            Arc::new(SystemClock::new()),
             &settings(PathBuf::from("relative/ca")),
             |_, _| {
                 logging_called = true;
                 Ok(())
             },
+            no_run_id,
+            1,
             &mut Channel(rx),
+            &mut NoHangups,
         )
+        .with_subscriber(quiet())
         .await
         .expect_err("invalid");
         assert_eq!(error.exit_status(), EXIT_USAGE);
@@ -427,15 +564,110 @@ mod tests {
         let env = env();
         let (_tx, rx) = mpsc::unbounded_channel();
         let error = run(
-            &RealFileSystem::new(),
-            &SystemClock::new(),
+            Arc::new(RealFileSystem::new()),
+            Arc::new(SystemClock::new()),
             &settings(env.paths.dir.clone()),
             |_, _| Ok(()),
+            no_run_id,
+            1,
             &mut Channel(rx),
+            &mut NoHangups,
         )
+        .with_subscriber(quiet())
         .await
         .expect_err("no CA");
         assert_eq!(error.exit_status(), EXIT_FAILURE);
         assert!(error.to_string().contains("mitm-logger ca init"));
+    }
+
+    fn spool_settings(env: &Env, spool: &Path) -> Settings {
+        let mut settings = settings(env.paths.dir.clone());
+        settings.spool = Some(
+            mitm_spool::SpoolConfig::validate(&mitm_spool::RawSpoolSettings::with_defaults(
+                spool.to_path_buf(),
+            ))
+            .expect("valid spool settings"),
+        );
+        settings
+    }
+
+    #[tokio::test]
+    async fn run_with_spool_creates_journal_rotates_on_hangup_and_shuts_down() {
+        let env = env();
+        init(&env).await;
+        let spool = env.root.join("spool");
+        let settings = spool_settings(&env, &spool);
+        let (tx, rx) = mpsc::unbounded_channel();
+        let (hup_tx, hup_rx) = mpsc::unbounded_channel();
+        let task = tokio::spawn(async move {
+            run(
+                Arc::new(RealFileSystem::new()),
+                Arc::new(SystemClock::new()),
+                &settings,
+                |_, _| Ok(()),
+                || Ok(RunId::from_u128(7)),
+                4242,
+                &mut Channel(rx),
+                &mut HangupChannel(hup_rx),
+            )
+            .with_subscriber(quiet())
+            .await
+        });
+
+        let first = wait_for_journals(&spool, 1).await;
+        assert!(first[0].ends_with("_4242.log"), "{first:?}");
+        assert!(spool.join("ready").is_dir() && spool.join("tmp").is_dir());
+
+        hup_tx.send(()).expect("hangup");
+        let both = wait_for_journals(&spool, 2).await;
+        assert_eq!(both[0], first[0]);
+        assert!(both[1] > both[0], "{both:?}");
+        assert!(!task.is_finished(), "SIGHUP must not start a shutdown");
+
+        tx.send(Signal::Terminate).expect("terminate");
+        let status = task.await.expect("join").expect("run");
+        assert_eq!(status, EXIT_SUCCESS);
+        assert_eq!(journal_names(&spool).len(), 2);
+        assert_eq!(
+            std::fs::read_dir(spool.join("tmp")).expect("tmp").count(),
+            0
+        );
+    }
+
+    async fn wait_for_journals(spool: &Path, count: usize) -> Vec<String> {
+        for _ in 0..200 {
+            if spool.join("journal").is_dir() {
+                let names = journal_names(spool);
+                if names.len() >= count {
+                    return names;
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        panic!("journal files never reached {count}");
+    }
+
+    #[tokio::test]
+    async fn run_with_unusable_spool_fails_with_exit_one_and_no_run_id_without_spool() {
+        let env = env();
+        init(&env).await;
+        let blocker = env.root.join("spool");
+        std::fs::write(&blocker, b"a file").expect("seed");
+        let (_tx, rx) = mpsc::unbounded_channel();
+        let error = run(
+            Arc::new(RealFileSystem::new()),
+            Arc::new(SystemClock::new()),
+            &spool_settings(&env, &blocker),
+            |_, _| Ok(()),
+            || Ok(RunId::from_u128(1)),
+            1,
+            &mut Channel(rx),
+            &mut NoHangups,
+        )
+        .with_subscriber(quiet())
+        .await
+        .expect_err("unusable spool");
+        assert_eq!(error.exit_status(), EXIT_FAILURE);
+        assert!(error.to_string().contains("spool"), "{error}");
     }
 }
