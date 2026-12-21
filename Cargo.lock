@@ -636,6 +636,7 @@ dependencies = [
  "mitm-clock",
  "mitm-fs",
  "mitm-ports",
+ "mitm-spool",
  "proptest",
  "rcgen",
  "serde",

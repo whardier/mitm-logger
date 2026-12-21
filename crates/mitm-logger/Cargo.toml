@@ -13,6 +13,7 @@ mitm-ca.workspace = true
 mitm-clock.workspace = true
 mitm-fs.workspace = true
 mitm-ports.workspace = true
+mitm-spool.workspace = true
 serde.workspace = true
 toml.workspace = true
 tokio = { workspace = true, features = ["rt", "macros", "signal", "sync"] }

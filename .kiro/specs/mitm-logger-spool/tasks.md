@@ -458,12 +458,12 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - **Property 29: The finality rule never calls a file final while the writer can append to it**
     - **Validates: Requirements 9.7, 9.9, 9.11, 9.16, 9.17, 9.19, 11.9**
 
-- [~] 12. Checkpoint - the spool crates are complete
+- [x] 12. Checkpoint - the spool crates are complete
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`, and confirm the CI run builds `zstd-sys` on all four runners (Linux x86_64, Linux aarch64, macOS x86_64, macOS aarch64) when the branch is pushed
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 13. Settings, startup wiring, signals, and the process tests (foundation amendment A8)
-  - [~] 13.1 Add the spool settings to `mitm-logger`
+  - [-] 13.1 Add the spool settings to `mitm-logger`
     - Add `mitm-spool.workspace = true` and `mitm-record.workspace = true` to the `mitm-logger` manifest in this task
     - `config.rs`: a `[spool]` section (`path`, `batching`, `batch_record_limit`, `batch_age_limit`, `batch_byte_limit`, `inline_payload_limit`, `compression`, `session_batching`, `journal_rotation`) with `deny_unknown_fields`, the matching `Overrides` and `Settings` fields, `resolve` for each (flag, then Config_File, then default), and validation through `SpoolConfig::validate`; an invalid value is reported as `invalid setting <setting> = "<value>": <reason>`, exit status 2, before the CA load and any listener; the spool path must be absolute and non-empty
     - `cli.rs`: the flags `--spool-path`, `--batching`, `--batch-record-limit`, `--batch-age-limit`, `--batch-byte-limit`, `--inline-payload-limit`, `--compression`, `--session-batching`, and `--journal-rotation`, global like the existing flags, the booleans taking an explicit `true` or `false`, each with help text

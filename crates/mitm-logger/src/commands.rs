@@ -10,6 +10,7 @@ use std::path::Path;
 
 use mitm_ca::{CaError, CaPaths, LoadedCa, export_der, export_pem, init_ca, load_ca};
 use mitm_ports::{Clock, FileSystem, WritableFile};
+use mitm_spool::error::StartupError;
 
 use crate::cli::ExportFormat;
 use crate::config::{ConfigError, LogFormat, LogLevel, SettingError, Settings};
@@ -40,6 +41,8 @@ pub enum CommandError {
     Output { target: String, source: io::Error },
     /// The logging subscriber could not be installed.
     Logging(String),
+    /// The Spool could not be started.
+    Spool(StartupError),
 }
 
 impl CommandError {
@@ -47,9 +50,10 @@ impl CommandError {
     pub fn exit_status(&self) -> i32 {
         match self {
             CommandError::Setting(_) | CommandError::Config(_) => EXIT_USAGE,
-            CommandError::Ca(_) | CommandError::Output { .. } | CommandError::Logging(_) => {
-                EXIT_FAILURE
-            }
+            CommandError::Ca(_)
+            | CommandError::Output { .. }
+            | CommandError::Logging(_)
+            | CommandError::Spool(_) => EXIT_FAILURE,
         }
     }
 }
@@ -64,6 +68,7 @@ impl fmt::Display for CommandError {
                 write!(f, "cannot write to {target}: {source}")
             }
             CommandError::Logging(message) => write!(f, "cannot initialize logging: {message}"),
+            CommandError::Spool(error) => write!(f, "{error}"),
         }
     }
 }
@@ -76,6 +81,7 @@ impl std::error::Error for CommandError {
             CommandError::Ca(error) => Some(error),
             CommandError::Output { source, .. } => Some(source),
             CommandError::Logging(_) => None,
+            CommandError::Spool(error) => Some(error),
         }
     }
 }
@@ -89,6 +95,12 @@ impl From<SettingError> for CommandError {
 impl From<ConfigError> for CommandError {
     fn from(error: ConfigError) -> Self {
         CommandError::Config(error)
+    }
+}
+
+impl From<StartupError> for CommandError {
+    fn from(error: StartupError) -> Self {
+        CommandError::Spool(error)
     }
 }
 
@@ -369,6 +381,7 @@ mod tests {
             ca_path,
             log_level: LogLevel::Info,
             log_format: LogFormat::Text,
+            spool: None,
         }
     }
 

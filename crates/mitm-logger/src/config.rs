@@ -9,6 +9,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use mitm_spool::{RawSpoolSettings, SpoolConfig, SpoolSettingError};
 use serde::Deserialize;
 
 /// Directory name under the user configuration directory.
@@ -22,6 +23,10 @@ const CA_DIR_NAME: &str = "ca";
 const SETTING_CA_PATH: &str = "ca.path";
 const SETTING_LOG_LEVEL: &str = "log.level";
 const SETTING_LOG_FORMAT: &str = "log.format";
+
+/// The path that stands in for an absent `spool.path` while the other spool settings are
+/// checked, so that an invalid value is rejected whether or not a Spool is configured.
+const SPOOL_CHECK_PATH: &str = "/";
 
 /// Severity threshold of log output.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,6 +122,22 @@ pub struct LogSection {
     pub format: Option<String>,
 }
 
+/// The `[spool]` table of the Config_File. Integers and the session batching name stay as
+/// parsed here so that `SpoolConfig::validate` reports an invalid value with its setting name.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpoolSection {
+    pub path: Option<String>,
+    pub batching: Option<bool>,
+    pub batch_record_limit: Option<i64>,
+    pub batch_age_limit: Option<i64>,
+    pub batch_byte_limit: Option<i64>,
+    pub inline_payload_limit: Option<i64>,
+    pub compression: Option<bool>,
+    pub session_batching: Option<String>,
+    pub journal_rotation: Option<bool>,
+}
+
 /// The parsed Config_File. Unknown keys are rejected.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -125,6 +146,22 @@ pub struct ConfigFile {
     pub ca: CaSection,
     #[serde(default)]
     pub log: LogSection,
+    #[serde(default)]
+    pub spool: SpoolSection,
+}
+
+/// Spool settings given as command-line flags. `None` means the flag was absent.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SpoolOverrides {
+    pub path: Option<PathBuf>,
+    pub batching: Option<bool>,
+    pub batch_record_limit: Option<i64>,
+    pub batch_age_limit: Option<i64>,
+    pub batch_byte_limit: Option<i64>,
+    pub inline_payload_limit: Option<i64>,
+    pub compression: Option<bool>,
+    pub session_batching: Option<String>,
+    pub journal_rotation: Option<bool>,
 }
 
 /// Settings given as command-line flags. `None` means the flag was absent.
@@ -133,6 +170,7 @@ pub struct Overrides {
     pub ca_path: Option<PathBuf>,
     pub log_level: Option<LogLevel>,
     pub log_format: Option<LogFormat>,
+    pub spool: SpoolOverrides,
 }
 
 /// The effective settings after the merge.
@@ -141,6 +179,8 @@ pub struct Settings {
     pub ca_path: PathBuf,
     pub log_level: LogLevel,
     pub log_format: LogFormat,
+    /// The validated spool settings; `None` when no Spool path is set, which means no Spool.
+    pub spool: Option<SpoolConfig>,
 }
 
 /// An invalid setting, naming the setting, the value, and the reason.
@@ -157,6 +197,16 @@ impl SettingError {
             setting: setting.to_string(),
             value: value.to_string(),
             reason: reason.into(),
+        }
+    }
+}
+
+impl From<SpoolSettingError> for SettingError {
+    fn from(error: SpoolSettingError) -> Self {
+        SettingError {
+            setting: error.setting.to_string(),
+            value: error.value,
+            reason: error.reason,
         }
     }
 }
@@ -304,6 +354,66 @@ fn parse_format(value: &str) -> Result<LogFormat, SettingError> {
     })
 }
 
+/// Resolves the spool settings and validates them through `SpoolConfig::validate`.
+///
+/// The Config_File values are checked on their own as well, so that an invalid file value is
+/// never hidden by a flag. Without a Spool path from either source the result is `None`, and
+/// the other values are still checked against a placeholder path.
+fn resolve_spool(
+    flags: SpoolOverrides,
+    file: SpoolSection,
+) -> Result<Option<SpoolConfig>, SettingError> {
+    let file_path = file.path.clone().map(PathBuf::from);
+    let from_file = raw_spool(SpoolOverrides::default(), file.clone(), file_path.clone());
+    SpoolConfig::validate(&from_file)?;
+
+    let path = flags.path.clone().or(file_path);
+    let raw = raw_spool(flags, file, path.clone());
+    let config = SpoolConfig::validate(&raw)?;
+    Ok(path.map(|_| config))
+}
+
+/// Builds the unvalidated spool settings: flag, then file, then default, for each value.
+fn raw_spool(flags: SpoolOverrides, file: SpoolSection, path: Option<PathBuf>) -> RawSpoolSettings {
+    let defaults =
+        RawSpoolSettings::with_defaults(path.unwrap_or_else(|| PathBuf::from(SPOOL_CHECK_PATH)));
+    RawSpoolSettings {
+        batching: resolve(flags.batching, file.batching, defaults.batching),
+        batch_record_limit: resolve(
+            flags.batch_record_limit,
+            file.batch_record_limit,
+            defaults.batch_record_limit,
+        ),
+        batch_age_limit_secs: resolve(
+            flags.batch_age_limit,
+            file.batch_age_limit,
+            defaults.batch_age_limit_secs,
+        ),
+        batch_byte_limit: resolve(
+            flags.batch_byte_limit,
+            file.batch_byte_limit,
+            defaults.batch_byte_limit,
+        ),
+        inline_payload_limit: resolve(
+            flags.inline_payload_limit,
+            file.inline_payload_limit,
+            defaults.inline_payload_limit,
+        ),
+        compression: resolve(flags.compression, file.compression, defaults.compression),
+        session_batching: resolve(
+            flags.session_batching,
+            file.session_batching,
+            defaults.session_batching,
+        ),
+        journal_rotation: resolve(
+            flags.journal_rotation,
+            file.journal_rotation,
+            defaults.journal_rotation,
+        ),
+        path: defaults.path,
+    }
+}
+
 impl Settings {
     /// Merges flags, the Config_File, and defaults, then validates the result.
     ///
@@ -318,11 +428,13 @@ impl Settings {
         let file_level = file.log.level.as_deref().map(parse_level).transpose()?;
         let file_format = file.log.format.as_deref().map(parse_format).transpose()?;
         let file_ca_path = file.ca.path.map(PathBuf::from);
+        let spool = resolve_spool(overrides.spool, file.spool)?;
 
         let settings = Settings {
             ca_path: resolve(overrides.ca_path, file_ca_path, default_ca_path),
             log_level: resolve(overrides.log_level, file_level, LogLevel::Info),
             log_format: resolve(overrides.log_format, file_format, LogFormat::Text),
+            spool,
         };
         settings.validate()?;
         Ok(settings)
@@ -366,6 +478,7 @@ mod tests {
                 ca_path: default_ca(),
                 log_level: LogLevel::Info,
                 log_format: LogFormat::Text,
+                spool: None,
             })
         );
     }

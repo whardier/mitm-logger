@@ -140,6 +140,15 @@ Global flags are accepted before or after any subcommand:
 | `--ca-path <DIR>` | `ca.path` | Directory that holds the CA key and certificate. |
 | `--log-level <LEVEL>` | `log.level` | `error`, `warn`, `info`, `debug`, or `trace`. |
 | `--log-format <FORMAT>` | `log.format` | `text` or `json`. |
+| `--spool-path <DIR>` | `spool.path` | Directory of the Spool. Absolute. Without it there is no Spool. |
+| `--batching <BOOL>` | `spool.batching` | `true` or `false`. |
+| `--batch-record-limit <COUNT>` | `spool.batch_record_limit` | Records per Batch, 1 to 1000000. |
+| `--batch-age-limit <SECONDS>` | `spool.batch_age_limit` | Seconds an open Batch may age, 1 to 3600. |
+| `--batch-byte-limit <BYTES>` | `spool.batch_byte_limit` | Serialized Batch size that finalizes it, at least 1. |
+| `--inline-payload-limit <BYTES>` | `spool.inline_payload_limit` | Largest payload written inline, at least 0. |
+| `--compression <BOOL>` | `spool.compression` | `true` or `false`. |
+| `--session-batching <MODE>` | `spool.session_batching` | `per-host` or `per-session`. |
+| `--journal-rotation <BOOL>` | `spool.journal_rotation` | `true` or `false`. |
 
 `-h`, `--help`, `-V`, and `--version` are also accepted. Every subcommand has its own `--help`.
 
@@ -154,6 +163,15 @@ Each setting resolves as flag, then Config_File, then default.
 | CA path | `ca.path` | `--ca-path` | `<user config dir>/mitm-logger/ca` | An absolute, non-empty path |
 | Log level | `log.level` | `--log-level` | `info` | `error`, `warn`, `info`, `debug`, `trace` |
 | Log format | `log.format` | `--log-format` | `text` | `text`, `json` |
+| Spool path | `spool.path` | `--spool-path` | none: no Spool | An absolute, non-empty path |
+| Batching | `spool.batching` | `--batching` | `true` | `true`, `false` |
+| Batch_Record_Limit | `spool.batch_record_limit` | `--batch-record-limit` | `1000` | Whole number 1 to 1,000,000 |
+| Batch_Age_Limit | `spool.batch_age_limit` | `--batch-age-limit` | `60` (seconds) | Whole number 1 to 3,600 |
+| Batch_Byte_Limit | `spool.batch_byte_limit` | `--batch-byte-limit` | `67108864` (64 MiB) | Whole number of at least 1 |
+| Inline_Payload_Limit | `spool.inline_payload_limit` | `--inline-payload-limit` | `1048576` (1 MiB) | Whole number of at least 0 |
+| Compression | `spool.compression` | `--compression` | `false` | `true`, `false` |
+| Session batching | `spool.session_batching` | `--session-batching` | `per-host` | `per-host`, `per-session` |
+| Journal rotation | `spool.journal_rotation` | `--journal-rotation` | `true` | `true`, `false` |
 
 The user config dir is `$XDG_CONFIG_HOME/mitm-logger`, or `$HOME/.config/mitm-logger` when `XDG_CONFIG_HOME` is unset or empty.
 
@@ -166,7 +184,14 @@ path = "/home/alice/.config/mitm-logger/ca"
 [log]
 level = "debug"
 format = "json"
+
+[spool]
+path = "/var/lib/mitm-logger/spool"
+batch_age_limit = 30
+compression = true
 ```
+
+The spool settings are read, merged, and validated today, through `mitm_spool::SpoolConfig::validate`. `run` does not start the Spool writer yet, so a Spool path creates no directory or file until the spool spec wires it (task 13.2). The booleans take an explicit value (`--batching false`). Every spool value is validated even when no Spool path is set, and even when a flag overrides a Config_File value, so an invalid value exits with status 2 on every command, including `ca fingerprint`.
 
 Every value is validated before the CA is loaded, including a Config_File value that a flag overrides. An invalid value is reported as `invalid setting <setting> = "<value>": <reason>` and exits with status 2.
 
