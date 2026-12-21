@@ -17,12 +17,12 @@ This file is loaded whenever a file under `.kiro/specs/` is read or written. It 
 
 ## Current State
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
 
-- foundation: requirements drafted. design.md complete and synced to the code as built. tasks.md complete. All 87 tasks are checked and the CI commands pass; the spec is complete. Amendments A6 and A7 are checked. A8 stays open: the spool tasks execute it.
+- foundation: requirements drafted. design.md complete and synced to the code as built. tasks.md complete. All 87 tasks are checked and the CI commands pass; the spec is complete. Amendments A6, A7, and A8 are checked.
 - wire-http1: requirements drafted. design.md complete. tasks.md complete. All 67 tasks are checked and the CI commands pass; the spec is complete.
 - relay: requirements drafted. design.md complete. tasks.md not started.
-- spool: requirements drafted. design.md complete. tasks.md drafted, no task started.
+- spool: requirements drafted. design.md complete and synced to the code as built. tasks.md complete. All 93 tasks are checked and the CI commands pass; the spec is complete. Foundation amendment A8 is checked.
 - http-capture: requirements drafted. design.md not started. tasks.md not started.
 - ws-sse: requirements drafted. design.md not started. tasks.md not started.
 - http2: requirements drafted. design.md not started. tasks.md not started.

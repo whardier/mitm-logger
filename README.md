@@ -26,7 +26,7 @@ The [docs](docs/README.md) directory explains each major concept and says which 
 
 - [Architecture overview](docs/architecture.md)
 - [Interception](docs/interception.md): designed, not built
-- [Spooling](docs/spooling.md), [record format](docs/record-format.md), [configuration](docs/configuration.md), [certificate authority](docs/certificate-authority.md), and [wire parsing](docs/wire-parsing.md): built (the spooling and record format documents are brought to that state by task 15.7 of the spool spec)
+- [Spooling](docs/spooling.md), [record format](docs/record-format.md), [configuration](docs/configuration.md), [certificate authority](docs/certificate-authority.md), and [wire parsing](docs/wire-parsing.md): built
 - [Development](docs/development.md)
 
 ## Spec status
@@ -38,7 +38,7 @@ The work is split into seven specs under `.kiro/specs/mitm-logger-<name>`, built
 | foundation | drafted | complete | complete (spec complete) |
 | wire-http1 | drafted | complete | complete (spec complete) |
 | relay | drafted | complete | not started |
-| spool | drafted | complete | drafted, no task started |
+| spool | drafted | complete | complete (spec complete) |
 | http-capture | drafted | not started | not started |
 | ws-sse | drafted | not started | not started |
 | http2 | drafted | not started | not started |

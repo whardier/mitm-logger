@@ -494,7 +494,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 15. Steering review, README, design sync, and spec status
+- [x] 15. Steering review, README, design sync, and spec status
   - [x] 15.1 Review `.kiro/steering/project/spool-format.md` against the code
     - Check the layout, the names, the identifier forms, the Journal_File format and the Consumer reading rules (finality, rename race) against `journal.rs`, the Element rules, the schema version rule, and the reference Elements against `layout.rs`, `element.rs`, and the fixture; fix what differs, bump the document version when a rule changes, and confirm `reference_elements.rs` still passes
     - _Requirements: 5.15, 9.19_
@@ -513,10 +513,10 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Settings tables and flags (checked in 13.1), the Spool layout and file names, the journal and SIGHUP, the crash behavior in one paragraph, the "built" and "planned" lists (the spool is built, capture is not), the Workspace layout, and the new build dependencies; remove any statement that the spool is planned
     - Run every example command that was added or changed and confirm its output and exit status; fix any README text that is already wrong and say so
     - _Requirements: 2.17, 9.1, 9.9_
-  - [~] 15.5 Sync `design.md` to the code as built
+  - [x] 15.5 Sync `design.md` to the code as built
     - Update names, structure, and techniques that differ (the `flush_for_test` gate, the harness files, the dependency list), keep requirements.md untouched, re-read Requirement 11 and confirm each criterion names a test that exists, and confirm every row of the "Requirements coverage" table names an existing test
     - _Requirements: 11.8_
-  - [~] 15.6 Update the spec status
+  - [x] 15.6 Update the spec status
     - `.kiro/steering/project/spec-execution.md`: set the spool line of Current State to complete, with the number of checked tasks and the CI statement, and update "Last updated"; mirror it in the `README.md` status table in the same change
     - In `.kiro/specs/mitm-logger-foundation/tasks.md`, check A8 (A6 and A7 were checked in task 4) and confirm the foundation line of Current State is still true
     - Change the status blocks under `docs/` that name the spool spec to the same state in the same change, as `docs-upkeep.md` requires

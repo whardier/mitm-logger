@@ -412,7 +412,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
   - This task is checked when spool task 4 passes
   - _Amends Requirement 1 criterion 16 (implementation of the existing text)_
 
-- [ ] A8. Spool settings and SIGHUP
+- [x] A8. Spool settings and SIGHUP
   - Executed by tasks 13.1 and 13.2 of the spool tasks.md
   - Add the nine `[spool]` settings, their flags, and their validation to the Config_File and the command line, register the spool's Graceful_Shutdown hook, and handle SIGHUP for journal rotation
   - Requirement 5 criterion 2 requires each spec to add its settings; SIGHUP is not a shutdown signal, so Requirement 5 criterion 4 is unchanged
