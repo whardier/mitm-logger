@@ -462,7 +462,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`, and confirm the CI run builds `zstd-sys` on all four runners (Linux x86_64, Linux aarch64, macOS x86_64, macOS aarch64) when the branch is pushed
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 13. Settings, startup wiring, signals, and the process tests (foundation amendment A8)
+- [x] 13. Settings, startup wiring, signals, and the process tests (foundation amendment A8)
   - [x] 13.1 Add the spool settings to `mitm-logger`
     - Add `mitm-spool.workspace = true` and `mitm-record.workspace = true` to the `mitm-logger` manifest in this task
     - `config.rs`: a `[spool]` section (`path`, `batching`, `batch_record_limit`, `batch_age_limit`, `batch_byte_limit`, `inline_payload_limit`, `compression`, `session_batching`, `journal_rotation`) with `deny_unknown_fields`, the matching `Overrides` and `Settings` fields, `resolve` for each (flag, then Config_File, then default), and validation through `SpoolConfig::validate`; an invalid value is reported as `invalid setting <setting> = "<value>": <reason>`, exit status 2, before the CA load and any listener; the spool path must be absolute and non-empty
@@ -478,32 +478,32 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Handle SIGHUP with `tokio::signal::unix` outside the shutdown signals and call `rotate_journal`, without starting a shutdown
     - README step: describe `run` with a Spool path (journal file, directories, SIGHUP and the newer Journal_File that acknowledges it, shutdown), and run it to confirm the files and the exit status
     - _Requirements: 2.11, 2.17, 4.5, 9.1, 9.9, 9.16_
-  - [-] 13.3 Write `crates/mitm-logger/tests/spool_settings.rs`
+  - [x] 13.3 Write `crates/mitm-logger/tests/spool_settings.rs`
     - Run the binary with each invalid spool setting from a flag and from the Config_File (exit 2, the message names the setting and the value, no CA load, no file created), with an unusable Spool path (a file in its place: exit 1, path and cause in the message), and with a relative Spool path (exit 2)
     - _Requirements: 4.12, 4.15, 2.13_
-  - [-] 13.4 Write `crates/mitm-logger/tests/spool_run.rs`
+  - [x] 13.4 Write `crates/mitm-logger/tests/spool_run.rs`
     - Start `run` with a Spool path, check the directories, the lock, and the first Journal_File with a name that sorts and ends in `_<pid>.log`, rename the first Journal_File and check that later Journal_Lines still reach it, send SIGHUP and check a second Journal_File with a later timestamp and that the first receives nothing more, send SIGTERM and check an empty Tmp_Area and exit 0; start a second process on the same Spool and check it exits non-zero without creating anything
     - _Requirements: 2.15, 7.7, 9.1, 9.9, 9.16, 11.10_
-  - [-] 13.5 Write `crates/mitm-logger/tests/spool_crash.rs`
+  - [x] 13.5 Write `crates/mitm-logger/tests/spool_crash.rs`
     - The test binary re-executes itself as a child with an environment variable that selects a kill point (before and after the Payload_File rename, before and after the Batch_File rename, and between the rename and the Journal_Line append); the child runs the Spool_Writer on `RealFileSystem` in a `tempfile` directory through a wrapper `FileSystem` that prints a kill-point marker and blocks on the selected call; the parent reads the marker and kills the child with `Child::kill` (SIGKILL)
     - The parent then starts a new Spool_Writer on the directory and checks Requirement 10 criteria 1 to 4, that the Batch_File and its Payload_Files are gone after `kill_between_rename_and_journal_line`, that the earlier Journal_File is byte for byte unchanged, and that the new Journal_File name sorts after it; add `next_run_journal_sorts_after_killed_run`, which kills the child with the Journal_File open and checks that the next run creates a Journal_File that sorts after the newest Journal_File of the killed run
     - The wrapper `FileSystem` forwards every method and associated type to `RealFileSystem`
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 11.3, 11.7, 11.10, 9.13_
 
-- [~] 14. Checkpoint - the binary and the process tests
+- [x] 14. Checkpoint - the binary and the process tests
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 15. Steering review, README, design sync, and spec status
-  - [~] 15.1 Review `.kiro/steering/project/spool-format.md` against the code
+  - [-] 15.1 Review `.kiro/steering/project/spool-format.md` against the code
     - Check the layout, the names, the identifier forms, the Journal_File format and the Consumer reading rules (finality, rename race) against `journal.rs`, the Element rules, the schema version rule, and the reference Elements against `layout.rs`, `element.rs`, and the fixture; fix what differs, bump the document version when a rule changes, and confirm `reference_elements.rs` still passes
     - _Requirements: 5.15, 9.19_
-  - [~] 15.2 Review and update the practice steering
+  - [-] 15.2 Review and update the practice steering
     - `.kiro/steering/practices/code-quality/testing-with-port-doubles.md`: the crash-image technique (`freeze_after`, `crash_image` for process kill and power loss), call-latency hooks with `on_call`, the self-re-executing real-kill test, and the independent-reader technique
     - `.kiro/steering/practices/code-quality/hexagonal-ports-and-adapters.md`: long-running Domain_Core tasks use `tokio::spawn` and `Clock::sleep`, never `tokio::time`; the new Port methods
     - `.kiro/steering/practices/code-quality/dependency-policy.md`: `saphyr` as test tooling, `libc` in an Adapter for no-replace rename, `zstd` for compression, and the no-dependency-before-its-code rule from the unused-dependency lints
     - _Requirements: 11.1, 11.3, 11.4_
-  - [~] 15.3 Review the project steering
+  - [-] 15.3 Review the project steering
     - `.kiro/steering/project/crate-map.md`: the `mitm-ports` row lists `target.rs`, the `mitm-record` and `mitm-spool` roles and dependencies match the manifests, and `xtask`'s `RECORD_ALLOWED_DEPS` equals the text
     - `.kiro/steering/project/glossary.md`: check that Journal_File and Journal_Line match `journal.rs`; change it again only if a term was added or its meaning changed
     - `.kiro/steering/project/ca-and-configuration.md`: the nine settings rows match `config.rs`, and the exit statuses table needs no new row

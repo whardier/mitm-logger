@@ -1253,6 +1253,11 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797872345540
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797874547934
       }
     ],
     "13.4 Write `crates/mitm-logger/tests/spool_run.rs`": [
@@ -1265,6 +1270,11 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797872349561
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797874548437
       }
     ],
     "13.5 Write `crates/mitm-logger/tests/spool_crash.rs`": [
@@ -1277,6 +1287,11 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797872352545
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797874549105
       }
     ],
     "14. Checkpoint - the binary and the process tests": [
@@ -1284,6 +1299,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247502
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797874552366
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797874787084
       }
     ],
     "15.1 Review `.kiro/steering/project/spool-format.md` against the code": [
@@ -1291,6 +1316,11 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247505
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797874791152
       }
     ],
     "15.2 Review and update the practice steering": [
@@ -1298,6 +1328,11 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247508
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797874793004
       }
     ],
     "15.3 Review the project steering": [
@@ -1305,6 +1340,11 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247511
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797874794752
       }
     ],
     "15.4 Update `README.md` for the finished spec": [
@@ -1430,6 +1470,13 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797867945472
+      }
+    ],
+    "13. Settings, startup wiring, signals, and the process tests (foundation amendment A8)": [
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797874549109
       }
     ]
   }

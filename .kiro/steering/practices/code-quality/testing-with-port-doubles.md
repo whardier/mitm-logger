@@ -49,11 +49,35 @@ These rules cover the kinds of test that are not run on in-memory Ports. You MUS
 
 1. You MUST test a compiled binary from `crates/<name>/tests/*.rs`, start it with `Command::new(env!("CARGO_BIN_EXE_<name>"))` against a `tempfile` directory and a temporary `HOME`, and check files, modes, standard output, standard error, and the exit status. A test that starts a long-running process MUST wait with a timeout and kill the child on drop.
 1. You MUST test a signal by starting the process and sending the signal to its pid in a test of its own, and MUST NOT send a signal to the test process.
-1. You MUST test a crash by injecting a failure at every step of the operation with `MemFs::fail_on`, and by checking that no partial state remains. An abrupt kill (SIGKILL) of a real process MAY be added for a rule that only a real process can show.
+1. You MUST test a crash by injecting a failure at every step of the operation with `MemFs::fail_on`, and by checking that no partial state remains. For a rule about what a restart finds, you MUST also sweep every kill point with a crash image (see Crash Images and Kill Points). An abrupt kill (SIGKILL) of a real process MAY be added for a rule that only a real process can show (see Real-Kill Tests).
 1. You MUST keep fuzz targets with `cargo-fuzz` in a `fuzz/` directory at the repository root that is not a Workspace member, one target per parser or decoder, named after the crate it exercises. A fuzz target MUST assert an invariant of its crate, and MUST NOT only check for a panic when an invariant exists.
 1. You MUST commit only hand-named seeds in a fuzz corpus, and MUST list the 40-hexadecimal-character files that libFuzzer writes in `fuzz/.gitignore`, so that a run does not add hundreds of unnamed files to a commit. A crash input that the fuzzer finds becomes a named regression seed (see Regression Seeds), and the fuzz artifact itself is not committed.
 1. You MUST run each fuzz target in CI for a fixed time, on the nightly toolchain that `cargo-fuzz` needs, in a job of its own, and MUST upload the crash artifacts when the job fails. The `fuzz` job of `.github/workflows/ci.yml` runs `cargo fuzz run http1 -- -max_total_time=60 -timeout=10` from the seed corpus in `fuzz/corpus/http1`.
 1. You MUST write a conformance test against the text of the standard (RFC examples and test vectors) or against an oracle written inside the Workspace. A conformance oracle MUST NOT be a Denied_Crate, even in `dev-dependencies`.
+
+## Crash Images and Kill Points
+
+These rules cover a component that must leave a recoverable state at every step, here the Spool_Writer. The helpers are in `crates/mitm-spool/tests/support/crash.rs` and `workload.rs`.
+
+1. You MUST model a kill at a point with `MemFs::freeze_after(n)`: after `n` more Port calls, every call fails with `ErrorKind::Other`, is not logged, and changes nothing. You MUST NOT model a kill by dropping the task or by a panic, because the component would then run its own cleanup.
+1. You MUST then take the state a restart sees with `MemFs::crash_image(kind)`, which returns a new `MemFs` with an empty call log, no planned failures, no hook, no freeze, and no locks. `CrashKind::Process` keeps the whole tree, as when a process dies on a running host. `CrashKind::PowerLoss` keeps only file bytes that were `sync_all`ed and directory entries that were made durable with `sync_dir`, so a missing flush shows up as a missing file or empty contents.
+1. You MUST sweep every kill point and not a chosen few: run the workload once to count its calls (`total_calls`), then once for each `n` in `0..=total` (`for_each_kill_point`, called once for each `CrashKind`), and check the invariants on each. Start a new component on the image (`restart`) and check them again, because recovery is part of the rule.
+1. You MUST make the workload deterministic, so that call `n` is the same call in every run: a `FakeClock`, a fixed `RunId` and pid, a `current_thread` runtime, and `SpoolHandle::flush_for_test` or a shutdown to wait for the writer's tasks instead of a sleep. You MUST start the restart with the clock of the earlier run (`restart` takes the previous `Outcome`), so that time does not go backwards.
+1. You MUST inject latency or a cross-task interleaving with `MemFs::on_call(hook)`. The hook sees each call, frozen calls included, before the call is logged or executed, and runs outside the state lock, so it may read the inspection helpers of the `MemFs` and call `FakeClock::advance`. A later `on_call` replaces the earlier hook, and the hook is not copied into a crash image. You MUST NOT make a hook sleep.
+
+## Real-Kill Tests
+
+1. You MUST keep a real SIGKILL test for a rule that a crash image cannot show: that a real process on a real filesystem leaves what the image predicts. Put it in `crates/<binary>/tests/` (here `spool_crash.rs`).
+1. You MUST write the test so that the test binary re-executes itself as the child (`std::env::current_exe()` with an environment variable that selects a kill point), so that the child needs no second binary and runs the same code as the test.
+1. You MUST stop the child at the kill point with a wrapper `FileSystem` over the real one (`CrashFs`), which forwards every method and associated type, and at the selected call prints a marker line (`KILLPOINT <name>`) and blocks forever. The parent reads the marker from the child's standard output (the libtest harness may print `test <name> ... ` on the same line, so look for the marker inside the line) and then calls `Child::kill` and `Child::wait`, and asserts that the exit status is signal 9. The test then needs neither `libc` nor `unsafe`, and kills at the exact call and not at a guessed time.
+1. You MUST make the parent check, on the directory the child left, the same invariants that the sweep checks on an image, then start a new component on it and check them again. You MUST also compare any file that must be left unchanged byte for byte with a copy taken before the kill.
+1. You MUST give the child's entry point a watchdog thread that exits the process after a fixed time (`CHILD_WATCHDOG`), so that a parent that fails before it kills the child leaves no process behind, and MUST make the entry point do nothing when the selecting environment variable is unset, so that a normal `cargo test` run passes through it.
+
+## Independent Readers
+
+1. You MUST read back what a writer wrote with a reader that shares no code with the writer, so that an error in the writer's own format rules is not repeated by its test. For the YAML of a Batch_File you MUST parse it with two readers: a strict reader written in the test support (`support/yaml12_strict.rs`), which rejects whatever the writer must never emit, and `saphyr` (`support/yaml12_saphyr.rs`), a third-party YAML 1.2 core-schema parser, and MUST require that both give the same tree. Only `saphyr` is a third-party reader, and it appears in `[dev-dependencies]` only.
+1. You MUST read a Journal_File the way a Consumer does (`support/journal_reader.rs`): ignore an unterminated final fragment, find a Journal_File by its 26-character timestamp prefix whatever its suffix, and class it final exactly when a later one exists. The test reader MUST NOT call the writer's name-building or parsing functions for this.
+1. You MUST check the reader against the writer's reference output (`tests/reference_elements.rs` and the fixture) so that a drift in either one fails a test, and MUST test the readers themselves (`yaml12_strict.rs`, `yaml12_saphyr_smoke.rs`), so that a reader fault is not mistaken for a writer fault.
 
 ## Model-Based Parser Tests
 
@@ -216,6 +240,21 @@ fuzz_target!(|data: &[u8]| {
 parser.push(direction, chunk, &mut events);
 assert!(parser.buffered_bytes() <= pushed);
 watch.check(&parser, &events);
+```
+
+### Kill-point sweep
+
+```rust
+// Before: one hand-picked failure stands for every moment a process can die.
+fs.fail_on(Op::RenameNoReplace, 1);
+
+// After (crates/mitm-spool/tests/support/crash.rs): freeze after each call count, take the
+// image a restart would see, and check it, then restart on it and check again.
+for_each_kill_point(&workload, CrashKind::PowerLoss, |n, outcome, image| {
+    check_ready_area(&image, Path::new(SPOOL)).expect("complete files only");
+    let again = restart(image, outcome, &workload);
+    check_ready_area(&again.fs, Path::new(SPOOL)).expect("still complete after recovery");
+});
 ```
 
 ## What This Prevents
