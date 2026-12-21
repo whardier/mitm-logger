@@ -544,6 +544,10 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Update `design.md` and `docs/development.md` where they describe this test, and remove the "not covered" note from the module comment of `spool_run.rs`
     - _Requirements: 9.9, 11.10_
 - [x] A3. Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`
+- [x] A4. Give `mitm-logger` a minimal lib target
+  - [x] A4.1 Add a minimal `src/lib.rs` to `crates/mitm-logger` (a lib target holding only what the self dev-dependency needs, with the binary unchanged in behaviour) so that cargo no longer warns "ignoring invalid dependency 'mitm-logger' which is missing a lib target"; keep the `test-support` hook absent from default and release builds, keep every layering rule of `cargo xtask check` passing, and update `design.md`, `crate-map.md`, and `docs/architecture.md` where they describe the crate
+    - _Requirements: 11.10_
+  - [x] A4.2 Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`, and confirm the warning is gone
 
 ## Notes
 

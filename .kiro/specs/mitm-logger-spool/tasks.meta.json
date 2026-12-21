@@ -1600,6 +1600,32 @@
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797876765755
       }
+    ],
+    "A4.1 Add a minimal `src/lib.rs` to `crates/mitm-logger` (a lib target holding only what the self dev-dependency needs, with the binary unchanged in behaviour) so that cargo no longer warns \"ignoring invalid dependency 'mitm-logger' which is missing a lib target\"; keep the `test-support` hook absent from default and release builds, keep every layering rule of `cargo xtask check` passing, and update `design.md`, `crate-map.md`, and `docs/architecture.md` where they describe the crate": [
+      {
+        "executionId": "8856da2d-63b0-4b1e-bb97-7ac5988690e3",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797877709515
+      },
+      {
+        "executionId": "8856da2d-63b0-4b1e-bb97-7ac5988690e3",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797877890049
+      }
+    ],
+    "A4.2 Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`, and confirm the warning is gone": [
+      {
+        "executionId": "8856da2d-63b0-4b1e-bb97-7ac5988690e3",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797877891100
+      }
+    ],
+    "A4. Give `mitm-logger` a minimal lib target": [
+      {
+        "executionId": "8856da2d-63b0-4b1e-bb97-7ac5988690e3",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797877891104
+      }
     ]
   }
 }

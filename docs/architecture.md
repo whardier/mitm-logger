@@ -68,7 +68,7 @@ The edges from the Interceptor to `mitm-policy`, `mitm-ca`, and `mitm-http1`, an
 - A Wire_Crate knows only bytes. It depends on `bytes` and nothing else.
 - The Domain_Core knows the Ports: `Clock`, `FileSystem` (with `WritableFile`), and `ProxyTransport` (with `TransportListener`), declared in `mitm-ports`.
 - An Adapter implements a Port, or performs network, file, certificate, or clock work.
-- Only the `mitm-logger` binary constructs Adapters and connects them.
+- Only the `mitm-logger` binary constructs Adapters and connects them. Its `src/lib.rs` is empty and exists only for the self dev-dependency that enables the `test-support` feature.
 - A Denied_Crate, any library that provides HTTP, HTTP/2, HPACK, WebSocket, or MITM proxy functionality, never enters the dependency graph.
 
 Today these crates have code: `mitm-http1`, `mitm-ports`, `mitm-record`, `mitm-spool`, `mitm-ca`, `mitm-fs`, `mitm-clock`, `mitm-testkit`, `mitm-logger`, and `xtask`. The others are empty placeholders until their specs are built. The authoritative map, with the dependency rules, is [crate-map.md](../.kiro/steering/project/crate-map.md). The reasons for the layering are in [hexagonal-ports-and-adapters.md](../.kiro/steering/practices/code-quality/hexagonal-ports-and-adapters.md).

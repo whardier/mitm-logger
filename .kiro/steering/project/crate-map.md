@@ -44,7 +44,7 @@ The general rules behind this map are in `practices/`. This file holds only what
 | `mitm-clock` | Adapter | The system clock Port, the only crate that reads `Instant::now` |
 | `mitm-intercept` | Adapter | Interceptor |
 | `mitm-testkit` | Test doubles | In-memory Ports: `MemFs`, `FakeClock`, and an in-memory transport |
-| `mitm-logger` | Binary | Composition root, command line, configuration, logging, signals |
+| `mitm-logger` | Binary | Composition root, command line, configuration, logging, signals. Also has an empty `src/lib.rs`, only so that its self dev-dependency (which enables the `test-support` feature) has a library target |
 | `xtask` | Tooling | `cargo xtask check`: layering, source scan, manifest and gitignore checks |
 
 The `fuzz/` directory at the repository root holds one more crate, `mitm-fuzz`, which has no row in the table because it is not a Workspace member. It has its own `[workspace]` table, its own `Cargo.lock`, and one `cargo-fuzz` target per Wire_Crate (`fuzz/fuzz_targets/http1.rs` for `mitm-http1`). It depends on `libfuzzer-sys` (purpose "test tooling") and on the Wire_Crates it exercises, by path, and on nothing else. `cargo xtask check` reads the Workspace only, so it does not see this crate: a reviewer checks its `Cargo.toml` against this paragraph and runs `cargo tree` in `fuzz/` to look for a Denied_Crate. A new Wire_Crate adds a target here, as `passive-parser-contract.md` requires.
