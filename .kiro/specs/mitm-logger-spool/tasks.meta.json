@@ -15,6 +15,10 @@
     "5.5 Write the Property 2 test in `crates/mitm-spool/tests/prop_layout.rs`": {
       "status": "passed",
       "lastRunTimestamp": 1797833824959
+    },
+    "6.6 Write the Property 19 test in `crates/mitm-spool/tests/prop_yaml.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797834162176
     }
   },
   "executionHistory": {
@@ -482,6 +486,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247372
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797834040634
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797834190669
       }
     ],
     "6.6 Write the Property 19 test in `crates/mitm-spool/tests/prop_yaml.rs`": [
@@ -489,6 +503,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247375
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797834044385
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797834191695
       }
     ],
     "6.7 Write the reference Elements fixture and `crates/mitm-spool/tests/reference_elements.rs`": [
@@ -496,6 +520,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247378
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797834049500
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797834192822
       }
     ],
     "7. Checkpoint - Record model, emitter, and readers": [
@@ -503,6 +537,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247380
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797834195715
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797834254103
       }
     ],
     "8.1 Implement `error.rs` and `compress.rs`": [
@@ -905,6 +949,13 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797834030995
+      }
+    ],
+    "6. Test support and the independent YAML 1.2 readers": [
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797834192830
       }
     ]
   }

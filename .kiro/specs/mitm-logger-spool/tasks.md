@@ -263,7 +263,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Unit tests: every Element has `schema_version: 1`; the full key list obeys Requirement 5 criterion 5; base64 round trip and padding
     - _Requirements: 5.2, 5.9, 5.10, 5.11, 5.12, 5.13, 5.14, 8.4_
 
-- [ ] 6. Test support and the independent YAML 1.2 readers
+- [x] 6. Test support and the independent YAML 1.2 readers
   - [x] 6.1 Create `crates/mitm-spool/tests/support/mod.rs` and `records.rs`
     - `mod.rs` starts with `#![allow(dead_code)]` as `crates/mitm-http1/tests/support/mod.rs` does, declares `records`, `yaml12_strict`, `yaml12_saphyr`, `decode`, `crash`, `log_capture`, and `workload`, and every file except `records.rs` and `decode.rs` is a doc-only stub that a later task fills
     - `decode.rs` holds the common `YamlTree` type (`Str`, `Int`, `Bool`, `Seq`, `Map` with key order kept)
@@ -283,19 +283,19 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
   - [x] 6.4 Implement `support/decode.rs`: `YamlTree` to `Record`
     - Reads every kind, decodes `text` and `payload` per their label, reads `host` as a string or labelled base64 and builds it with `NormalizedHost::from_normalized`, and reads `file` payloads through a caller-supplied function that returns the Payload_File bytes
     - _Requirements: 5.7, 5.12, 8.4_
-  - [~] 6.5 Write the escape-table test in `crates/mitm-spool/tests/escape_table.rs`
+  - [x] 6.5 Write the escape-table test in `crates/mitm-spool/tests/escape_table.rs`
     - Every code point from U+0000 to U+10FFFF except surrogates goes through `escape`, and each result parses with both readers back to the same character
     - _Requirements: 5.3, 5.4_
-  - [~] 6.6 Write the Property 19 test in `crates/mitm-spool/tests/prop_yaml.rs`
+  - [x] 6.6 Write the Property 19 test in `crates/mitm-spool/tests/prop_yaml.rs`
     - For any Records, the Batch_File bytes are UTF-8 with no byte order mark, every document starts with `---` and has a mapping root, there is no directive, tag, anchor, alias, flow mapping, document end marker, or null, every string is double-quoted with exactly the allowed escapes, every key fits Requirement 5 criterion 5 and is unique in its mapping, and every other scalar is an in-range plain integer, `true`, or `false`; for any string, `escape` followed by a double-quoted parse returns the string
     - **Property 19: The emitter writes only the allowed YAML**
     - **Validates: Requirements 5.1, 5.3, 5.4, 5.5, 5.13**
-  - [~] 6.7 Write the reference Elements fixture and `crates/mitm-spool/tests/reference_elements.rs`
+  - [x] 6.7 Write the reference Elements fixture and `crates/mitm-spool/tests/reference_elements.rs`
     - Copy the design's reference stream to `crates/mitm-spool/tests/fixtures/reference-elements.yaml` byte for byte and build the matching twelve Records
     - The test requires the fixture to equal `element::to_node` output through `write_document`, both readers to parse it, and the YAML block between the fence markers of `.kiro/steering/project/spool-format.md` to equal the fixture byte for byte
     - _Requirements: 5.2, 5.15_
 
-- [~] 7. Checkpoint - Record model, emitter, and readers
+- [x] 7. Checkpoint - Record model, emitter, and readers
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`
   - Ensure all tests pass, ask the user if questions arise.
 
