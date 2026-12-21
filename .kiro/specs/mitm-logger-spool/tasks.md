@@ -526,7 +526,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Run each example command that was added or changed in a scratch directory under `tmp/<slug>/`, including a `run` with a Spool path that receives SIGHUP and SIGTERM, and confirm that SIGHUP creates a newer Journal_File; run the logrotate example of `docs/spooling.md` against the built binary and drop its "not tested" note only when it works; keep the status blocks equal to Current State of `spec-execution.md`, as `docs-upkeep.md` requires
     - _Requirements: 9.19_
 
-- [~] 16. Final checkpoint - spec complete
+- [x] 16. Final checkpoint - spec complete
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`, and confirm a passing CI run on all four runners
   - Confirm every task above is checked except the optional ones, the PR checklist of `.github/pull_request_template.md` is complete, and the amendments A6 to A8 of the foundation spec are checked
   - Ensure all tests pass, ask the user if questions arise.
