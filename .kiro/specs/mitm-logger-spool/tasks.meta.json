@@ -23,6 +23,54 @@
     "11.1 Write the Property 4 test in `crates/mitm-spool/tests/prop_identifiers.rs`": {
       "status": "passed",
       "lastRunTimestamp": 1797836251319
+    },
+    "11.3 Write the Property 6 test in `crates/mitm-spool/tests/prop_staging.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797836586085
+    },
+    "11.4 Write the Property 7 test in `crates/mitm-spool/tests/prop_staging.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797836586553
+    },
+    "11.5 Write the Property 8 test in `crates/mitm-spool/tests/prop_failures.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797836743276
+    },
+    "11.6 Write the Property 9 test in `crates/mitm-spool/tests/prop_failures.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797836743822
+    },
+    "11.9 Write the Property 12 test in `crates/mitm-spool/tests/prop_batching.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797836856192
+    },
+    "11.10 Write the Property 13 test in `crates/mitm-spool/tests/prop_batching.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797836856840
+    },
+    "11.11 Write the Property 14 test in `crates/mitm-spool/tests/prop_batching.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797836857494
+    },
+    "11.12 Write the Property 15 test in `crates/mitm-spool/tests/prop_batching.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797836858494
+    },
+    "11.13 Write the Property 16 test in `crates/mitm-spool/tests/prop_batching.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797836858863
+    },
+    "11.7 Write the Property 10 test in `crates/mitm-spool/tests/prop_time_buckets.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797836890619
+    },
+    "11.8 Write the Property 11 test in `crates/mitm-spool/tests/prop_time_buckets.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797836890905
+    },
+    "11.2 Write the Property 5 test in `crates/mitm-spool/tests/prop_modes.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797838596515
     }
   },
   "executionHistory": {
@@ -796,6 +844,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247426
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797836410745
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797838910012
       }
     ],
     "11.3 Write the Property 6 test in `crates/mitm-spool/tests/prop_staging.rs`": [
@@ -803,6 +861,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247429
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797836414745
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797838911094
       }
     ],
     "11.4 Write the Property 7 test in `crates/mitm-spool/tests/prop_staging.rs`": [
@@ -810,6 +878,11 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247431
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797838911861
       }
     ],
     "11.5 Write the Property 8 test in `crates/mitm-spool/tests/prop_failures.rs`": [
@@ -817,6 +890,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247434
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797836418746
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797838912989
       }
     ],
     "11.6 Write the Property 9 test in `crates/mitm-spool/tests/prop_failures.rs`": [
@@ -824,6 +907,11 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247437
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797838913712
       }
     ],
     "11.7 Write the Property 10 test in `crates/mitm-spool/tests/prop_time_buckets.rs`": [
@@ -831,6 +919,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247440
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797836422745
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797838914808
       }
     ],
     "11.8 Write the Property 11 test in `crates/mitm-spool/tests/prop_time_buckets.rs`": [
@@ -838,6 +936,11 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247443
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797838915628
       }
     ],
     "11.9 Write the Property 12 test in `crates/mitm-spool/tests/prop_batching.rs`": [
@@ -845,6 +948,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247446
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797836426839
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797838916661
       }
     ],
     "11.10 Write the Property 13 test in `crates/mitm-spool/tests/prop_batching.rs`": [
@@ -852,6 +965,11 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247448
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797838917733
       }
     ],
     "11.11 Write the Property 14 test in `crates/mitm-spool/tests/prop_batching.rs`": [
@@ -859,6 +977,11 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247452
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797838918515
       }
     ],
     "11.12 Write the Property 15 test in `crates/mitm-spool/tests/prop_batching.rs`": [
@@ -866,6 +989,11 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247454
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797838919608
       }
     ],
     "11.13 Write the Property 16 test in `crates/mitm-spool/tests/prop_batching.rs`": [
@@ -873,6 +1001,11 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247457
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797838920687
       }
     ],
     "11.14 Write the Property 17 test in `crates/mitm-spool/tests/prop_shutdown.rs`": [

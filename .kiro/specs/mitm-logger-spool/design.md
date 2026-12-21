@@ -422,7 +422,7 @@ A failure in step 2 or 3 fails the Batch (see "Failing a Batch"). A later Record
    - `AlreadyExists`: fail the Batch (Requirement 2 criterion 3).
    - `NotFound` (a directory on the path was removed, for example by a Consumer): go back to step 3, up to 3 rename attempts in total, counting attempts made in an earlier Time_Bucket (Requirement 2 criterion 5).
    - Anything else, or a third failed attempt: fail the Batch.
-7. `sync_dir` the Time_Bucket, every directory created in step 5 in this or an earlier attempt for this Batch, and the parent of the highest one (Requirement 10 criterion 6).
+7. `sync_dir` the Time_Bucket, every directory created in step 5 in this or an earlier attempt for this Batch, and the parent of the highest one (Requirement 10 criterion 6). A `sync_dir` that fails with `NotFound` for a directory that is not on the destination chain of the file that landed is skipped: a Consumer removed that directory of an earlier attempt, and it was empty because the file landed elsewhere, so there is nothing to flush and no Record is lost. `NotFound` or any other error on the destination chain, and any other error elsewhere, fails the Batch.
 8. Send the Journal_Line (`ready/.../<file>` plus LF) to the journal task, then `DropManifest`. Requirement 9 criterion 11 is handled in the journal task (below). If that path reports failure, the task deletes every file in the Batch's manifest from the Ready_Area and logs the Batch as failed.
 9. Delete the Spill_Files of this Batch's Records that are still in the Tmp_Area (Requirement 5 criterion 8 of the http-capture spec).
 
@@ -1250,7 +1250,7 @@ Exit statuses use the existing constants: `EXIT_USAGE` (2) for settings and `EXI
 | 9.19 | Property 29, `examples_journal.rs::newest_journal_is_never_final` |
 | 10.1, 10.2, 10.3, 10.4 | Property 23, `spool_crash.rs` |
 | 10.5, 10.7 | Property 6 |
-| 10.6 | Property 24 |
+| 10.6 | Property 24; removed earlier-attempt directories are skipped by the flush: `landing.rs::a_removed_earlier_attempt_directory_is_skipped_by_the_flush`, `landing.rs::a_removed_directory_on_the_landed_chain_still_fails_the_batch`, Property 10 |
 | 10.8 | Property 24 |
 | 10.9 | Property 23, Property 24 |
 | 11.1 | All `mitm-spool` tests: synthetic Records only |

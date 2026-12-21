@@ -370,51 +370,51 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - For any sequence of simulated runs on one Spool, each with its own random `RunId`, and any workload, with a simulated Consumer deleting Batch_Files between runs, no two Record_Identifiers, Batch_Identifiers, generated ids, or Staging_File names are equal when compared without regard to ASCII case, and every generated id has the form `<32 lowercase hex>-<16 lowercase hex>`
     - **Property 4: Identifiers never repeat across runs**
     - **Validates: Requirements 1.11, 1.16, 2.10, 7.3**
-  - [~] 11.2 Write the Property 5 test in `crates/mitm-spool/tests/prop_modes.rs`
+  - [x] 11.2 Write the Property 5 test in `crates/mitm-spool/tests/prop_modes.rs`
     - For any landing sequence over directories partly pre-created with arbitrary modes, with another writer creating a directory between two calls (`MemFs::on_call`), every directory the writer creates has mode 0700, every pre-existing directory keeps its mode, a concurrently created directory is treated as existing, and every Batch_File, Spill_File, and Payload_File has mode 0600 in the Tmp_Area and in the Ready_Area
     - **Property 5: Directory and file modes**
     - **Validates: Requirements 1.18, 1.19, 8.2**
-  - [~] 11.3 Write the Property 6 test in `crates/mitm-spool/tests/prop_staging.rs`
+  - [x] 11.3 Write the Property 6 test in `crates/mitm-spool/tests/prop_staging.rs`
     - For any workload, every Ready_Area file got there through one `rename_no_replace` from a Tmp_Area Staging_File and never through `create_new`, `write_all`, or a copy; before a Batch_File's rename the call log shows every Element written, the frame finished, its `sync_all`, the rename and directory flush of every Payload_File it references, and its manifest line; every Staging_File is created directly in the Tmp_Area
     - **Property 6: Nothing reaches the Ready_Area before it is complete and flushed**
     - **Validates: Requirements 1.2, 2.1, 2.2, 7.1, 7.2, 8.5, 9.12, 10.5, 10.7**
-  - [~] 11.4 Write the Property 7 test in `crates/mitm-spool/tests/prop_staging.rs`
+  - [x] 11.4 Write the Property 7 test in `crates/mitm-spool/tests/prop_staging.rs`
     - For any workload that ends successfully, after a Batch_File's rename no Port call names that file or a Payload_File its Elements reference, apart from the deletions of Requirements 8.6, 8.7, 9.11, and 9.13, and no call removes or renames a Ready_Area directory
     - **Property 7: Landed files are never touched again**
     - **Validates: Requirements 2.6, 2.7, 8.9**
-  - [~] 11.5 Write the Property 8 test in `crates/mitm-spool/tests/prop_failures.rs`
+  - [x] 11.5 Write the Property 8 test in `crates/mitm-spool/tests/prop_failures.rs`
     - For any workload and any single `(Op, nth)` call that `MemFs::fail_on` fails, including serialization, compression, write, `sync_all`, `create_dir`, and rename calls, the Ready_Area and Tmp_Area hold no file of the affected Batch, one log entry names its Batch_Identifier, Element count, and cause, none of its Records is in another Batch_File, and every other Batch, including later Batches of the same key, lands with its Records; a failed payload move drops only that Record and deletes its moved Payload_Files; the destination-exists case and the `FrameWriter` failure are covered by explicit cases
     - **Property 8: A failure at any Port call drops only its own Batch**
     - **Validates: Requirements 2.3, 2.4, 2.18, 6.6, 8.6**
-  - [~] 11.6 Write the Property 9 test in `crates/mitm-spool/tests/prop_failures.rs`
+  - [x] 11.6 Write the Property 9 test in `crates/mitm-spool/tests/prop_failures.rs`
     - For any Batch that fails after one or more of its Records' Payload_Files were moved, every such Payload_File is absent from the Ready_Area afterward
     - **Property 9: A failed Batch takes its Payload_Files with it**
     - **Validates: Requirements 8.7**
-  - [~] 11.7 Write the Property 10 test in `crates/mitm-spool/tests/prop_time_buckets.rs`
+  - [x] 11.7 Write the Property 10 test in `crates/mitm-spool/tests/prop_time_buckets.rs`
     - For any sequence of clock readings, including backward jumps, and any directory removals between calls, each Batch_File lands in the Time_Bucket of its Finalize_Time regardless of its Batch_Open_Time and Capture_Times, Finalize_Times are non-decreasing within a run and the first equals its reading, a reading more than 1 second after the selected bucket's minute moves the next call to the new bucket without counting as an attempt, at most 3 rename attempts are made per Batch_File, missing directories are recreated, and every `create_dir` and rename is directly preceded by a clock reading with no other Port call for that Batch between; include the three boundary examples of Requirement 3 criterion 1 (14:05:59.999999999, 14:06:00.000000000, and the next day's 00:00:00.000000000)
     - **Property 10: Finalize_Time selection and rename retries**
     - **Validates: Requirements 2.5, 3.1, 3.2, 3.3, 3.4**
-  - [~] 11.8 Write the Property 11 test in `crates/mitm-spool/tests/prop_time_buckets.rs`
+  - [x] 11.8 Write the Property 11 test in `crates/mitm-spool/tests/prop_time_buckets.rs`
     - For any workload whose clock never goes back and whose every Port call takes at most 4 seconds of simulated latency (`MemFs::on_call` advancing the `FakeClock`), no `create_dir` or rename call for a minute, hour, or day directory completes later than 5 seconds after the end of that minute, hour, or day, including when a test removes the directory just before the call
     - **Property 11: Sealed Time_Buckets receive nothing**
     - **Validates: Requirements 3.5, 3.6**
-  - [~] 11.9 Write the Property 12 test in `crates/mitm-spool/tests/prop_batching.rs`
+  - [x] 11.9 Write the Property 12 test in `crates/mitm-spool/tests/prop_batching.rs`
     - For any interleaving of Records from many Batch_Keys, each Batch_File holds Records of one Batch_Key in append order, each key has at most one open Batch, per-host Session Records share Batches named `T_G`, and per-session Batches are named `T_G_S`
     - **Property 12: Batches follow their Batch_Key**
     - **Validates: Requirements 1.4, 4.1, 1.13, 1.15**
-  - [~] 11.10 Write the Property 13 test in `crates/mitm-spool/tests/prop_batching.rs`
+  - [x] 11.10 Write the Property 13 test in `crates/mitm-spool/tests/prop_batching.rs`
     - For any record limit, byte limit, age limit, batching setting, and sequence of Records and clock advances, each Batch is finalized exactly at the first of the Element count reaching the limit, the byte count reaching the limit, the age limit passing in monotonic time, a closing Record, or (batching disabled) its first Element, and no Element is appended after that; an Element larger than the byte limit is written whole
     - **Property 13: The first trigger finalizes, and only then**
     - **Validates: Requirements 4.2, 4.3, 4.4, 4.6, 4.8, 4.13**
-  - [~] 11.11 Write the Property 14 test in `crates/mitm-spool/tests/prop_batching.rs`
+  - [x] 11.11 Write the Property 14 test in `crates/mitm-spool/tests/prop_batching.rs`
     - For any sequence of `FakeClock::set_wall` jumps, forward or backward, during an open Batch, the Batch finalizes when the monotonic time since its first Element reaches the Batch_Age_Limit, and journal rotation by age fires after one hour of monotonic time
     - **Property 14: Ages ignore the wall clock**
     - **Validates: Requirements 4.3, 9.7**
-  - [~] 11.12 Write the Property 15 test in `crates/mitm-spool/tests/prop_batching.rs`
+  - [x] 11.12 Write the Property 15 test in `crates/mitm-spool/tests/prop_batching.rs`
     - For any WebSocket connection, SSE_Stream, or per-session Session whose Records span several Batch_Files and Time_Buckets, with clock jumps backward, walking the Time_Buckets in byte-wise path order, the file names in byte-wise order, and the Elements in list order gives strictly increasing sequence numbers, and each key's renames happen one after another in the order the Batches were opened
     - **Property 15: Per-connection Batch_Files list Records in order**
     - **Validates: Requirements 4.7, 4.10**
-  - [~] 11.13 Write the Property 16 test in `crates/mitm-spool/tests/prop_batching.rs`
+  - [x] 11.13 Write the Property 16 test in `crates/mitm-spool/tests/prop_batching.rs`
     - For any workload where every Port call for a Batch_File together takes at most 500 ms of simulated latency and each Batch is at most 1 MiB uncompressed, every Element is in the Ready_Area no later than 1 second after the later of the Batch_Age_Limit passing since its Record was appended and its key's previous Batch finishing its rename
     - **Property 16: Placement within the age bound**
     - **Validates: Requirements 4.9**

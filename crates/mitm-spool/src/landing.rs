@@ -135,7 +135,16 @@ where
         Ok(closed) => land(env, &closed, attachments).await,
         Err(finish) => {
             let failure = finish.batch.failure(finish.cause);
-            fail_batch(env, &failure, &finish.batch.tmp_path, &[], attachments).await;
+            // The Payload_Files of the Batch's Records were moved before the Batch was
+            // finished, so they go with it (Requirement 8 criterion 7).
+            fail_batch(
+                env,
+                &failure,
+                &finish.batch.tmp_path,
+                &attachments.payload_files,
+                attachments,
+            )
+            .await;
             Err(failure)
         }
     }
@@ -161,7 +170,14 @@ where
         Err(error) => {
             // Requirement 1 criterion 9: no directory is created for such a host.
             let failure = batch.failure(BatchCause::Layout(error));
-            fail_batch(env, &failure, &batch.tmp_path, &[], attachments).await;
+            fail_batch(
+                env,
+                &failure,
+                &batch.tmp_path,
+                &attachments.payload_files,
+                attachments,
+            )
+            .await;
             return Err(failure);
         }
     };
@@ -432,11 +448,16 @@ impl<F: FileSystem, C: Clock> Lander<'_, F, C> {
             dirs.push(parent.to_path_buf());
         }
         for dir in dirs {
-            self.env
-                .fs
-                .sync_dir(&self.env.spool.join(dir))
-                .await
-                .map_err(|error| io_cause("sync_dir", error))?;
+            match self.env.fs.sync_dir(&self.env.spool.join(&dir)).await {
+                Ok(()) => {}
+                // A directory that only an earlier attempt created and that a Consumer has
+                // since removed was empty, because the file landed elsewhere, so it has
+                // nothing to flush. The chain of the file that landed is never skipped.
+                Err(error)
+                    if error.kind() == io::ErrorKind::NotFound
+                        && !selection.bucket.ancestors().any(|chain| chain == dir) => {}
+                Err(error) => return Err(io_cause("sync_dir", error)),
+            }
         }
         Ok(())
     }
@@ -898,6 +919,127 @@ mod tests {
         assert_eq!(fx.calls_of(Op::RenameNoReplace).len(), 1);
         assert_eq!(fx.calls_of(Op::CreateDir).len(), 15);
         assert_eq!(fx.journal_text(), format!("{}\n", landed.path));
+    }
+
+    /// A `MemFs` whose first rename fails with `NotFound` after moving the clock to a later
+    /// minute, and whose `sync_dir` then reports the earlier bucket as removed, as when a
+    /// Consumer removed that empty directory.
+    #[derive(Clone)]
+    struct RemovedEarlierBucketFs {
+        inner: MemFs,
+        clock: FakeClock,
+        gone: Arc<Mutex<Option<PathBuf>>>,
+        /// When set, every `sync_dir` of this path fails with `NotFound`.
+        always_gone: Option<PathBuf>,
+    }
+
+    impl FileSystem for RemovedEarlierBucketFs {
+        type File = <MemFs as FileSystem>::File;
+        type Lock = <MemFs as FileSystem>::Lock;
+
+        async fn create_dir_all(&self, path: &Path, mode: u32) -> io::Result<()> {
+            self.inner.create_dir_all(path, mode).await
+        }
+
+        async fn create_new(&self, path: &Path, mode: u32) -> io::Result<Self::File> {
+            self.inner.create_new(path, mode).await
+        }
+
+        async fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
+            self.inner.read(path).await
+        }
+
+        async fn metadata(&self, path: &Path) -> io::Result<Option<FileMeta>> {
+            self.inner.metadata(path).await
+        }
+
+        async fn link_no_replace(&self, from: &Path, to: &Path) -> io::Result<()> {
+            self.inner.link_no_replace(from, to).await
+        }
+
+        async fn remove_file(&self, path: &Path) -> io::Result<()> {
+            self.inner.remove_file(path).await
+        }
+
+        async fn sync_dir(&self, path: &Path) -> io::Result<()> {
+            let earlier = self.gone.lock().unwrap().clone();
+            if earlier.as_deref() == Some(path) || self.always_gone.as_deref() == Some(path) {
+                return Err(io::Error::from(io::ErrorKind::NotFound));
+            }
+            self.inner.sync_dir(path).await
+        }
+
+        async fn create_dir(&self, path: &Path, mode: u32) -> io::Result<()> {
+            self.inner.create_dir(path, mode).await
+        }
+
+        async fn rename_no_replace(&self, from: &Path, to: &Path) -> io::Result<()> {
+            let first = self.gone.lock().unwrap().is_none();
+            if first {
+                *self.gone.lock().unwrap() = to.parent().map(Path::to_path_buf);
+                self.clock.advance(Duration::from_secs(150));
+                return Err(io::Error::from(io::ErrorKind::NotFound));
+            }
+            self.inner.rename_no_replace(from, to).await
+        }
+
+        async fn read_dir(&self, path: &Path) -> io::Result<Option<Vec<DirEntry>>> {
+            self.inner.read_dir(path).await
+        }
+
+        async fn try_lock_exclusive(
+            &self,
+            path: &Path,
+            mode: u32,
+        ) -> io::Result<Option<Self::Lock>> {
+            self.inner.try_lock_exclusive(path, mode).await
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_removed_earlier_attempt_directory_is_skipped_by_the_flush() {
+        let fx = Fixture::new().await;
+        let flaky = RemovedEarlierBucketFs {
+            inner: fx.fs.clone(),
+            clock: fx.clock.clone(),
+            gone: Arc::default(),
+            always_gone: None,
+        };
+        let open = fx.open_batch(&flaky).await;
+        let landed = finish_and_land(&fx.with(&flaky), open, &Attachments::default())
+            .await
+            .unwrap();
+        let later = bucket_dir(MINUTE_START + 180);
+        assert!(
+            landed
+                .path
+                .contains(&slash_path(later.strip_prefix(spool()).unwrap()))
+        );
+        assert!(fx.fs.exists(&spool().join(&landed.path)));
+        assert_eq!(fx.journal_text(), format!("{}\n", landed.path));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_removed_directory_on_the_landed_chain_still_fails_the_batch() {
+        let fx = Fixture::new().await;
+        let flaky = RemovedEarlierBucketFs {
+            inner: fx.fs.clone(),
+            clock: fx.clock.clone(),
+            gone: Arc::default(),
+            always_gone: Some(bucket_dir(MINUTE_START + 180)),
+        };
+        let open = fx.open_batch(&flaky).await;
+        let failure = finish_and_land(&fx.with(&flaky), open, &Attachments::default())
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            failure.cause,
+            BatchCause::Io {
+                operation: "sync_dir",
+                ..
+            }
+        ));
+        assert_eq!(fx.journal_text(), "");
     }
 
     #[tokio::test(flavor = "current_thread")]
