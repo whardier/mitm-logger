@@ -36,6 +36,7 @@ mitm-ca = { path = "crates/mitm-ca" }
 mitm-clock = { path = "crates/mitm-clock" }
 mitm-fs = { path = "crates/mitm-fs" }
 mitm-ports = { path = "crates/mitm-ports" }
+mitm-record = { path = "crates/mitm-record" }
 mitm-testkit = { path = "crates/mitm-testkit" }
 
 # Async runtime. No default features and no feature list here: Domain_Core crates enable

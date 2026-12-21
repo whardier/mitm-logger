@@ -1,5 +1,18 @@
 {
-  "pbtResults": {},
+  "pbtResults": {
+    "5.2 Write the Property 18 tests in `config.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797833485070
+    },
+    "5.4 Write the Property 1 test in `crates/mitm-spool/tests/prop_layout.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797833571804
+    },
+    "5.6 Write the Property 3 test in `crates/mitm-spool/tests/prop_identifiers.rs`": {
+      "status": "passed",
+      "lastRunTimestamp": 1797833601627
+    }
+  },
   "executionHistory": {
     "1.1 Add `crates/mitm-ports/src/target.rs` and re-export it from `lib.rs`": [
       {
@@ -261,6 +274,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247340
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833283508
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833363636
       }
     ],
     "5.2 Write the Property 18 tests in `config.rs`": [
@@ -268,6 +291,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247343
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833370279
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833497113
       }
     ],
     "5.3 Implement `layout.rs`": [
@@ -275,6 +308,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247346
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833374273
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833497913
       }
     ],
     "5.4 Write the Property 1 test in `crates/mitm-spool/tests/prop_layout.rs`": [
@@ -282,6 +325,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247349
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833507958
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833742214
       }
     ],
     "5.5 Write the Property 2 test in `crates/mitm-spool/tests/prop_layout.rs`": [
@@ -296,6 +349,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247354
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833511448
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833743245
       }
     ],
     "5.7 Implement the emitter in `yaml/mod.rs` and `yaml/scalar.rs`": [
@@ -303,6 +366,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247357
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833377798
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833498765
       }
     ],
     "5.8 Implement `element.rs` and the base64 function": [
@@ -310,6 +383,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247359
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833515480
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833744050
       }
     ],
     "6.1 Create `crates/mitm-spool/tests/support/mod.rs` and `records.rs`": [
@@ -317,6 +400,16 @@
         "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797832247362
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833519966
+      },
+      {
+        "executionId": "d9004bc1-fa95-48d9-a2fa-d4485f6b9515",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797833745120
       }
     ],
     "6.2 Write the strict reader `support/yaml12_strict.rs` and its tests in `tests/yaml12_strict.rs`": [

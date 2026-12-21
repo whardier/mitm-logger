@@ -624,6 +624,11 @@ dependencies = [
 [[package]]
 name = "mitm-spool"
 version = "0.1.0"
+dependencies = [
+ "mitm-ports",
+ "mitm-record",
+ "proptest",
+]
 
 [[package]]
 name = "mitm-sse"

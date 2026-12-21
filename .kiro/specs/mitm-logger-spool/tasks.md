@@ -225,22 +225,22 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
 
 
 - [ ] 5. Spool configuration, layout, identifiers, and the YAML emitter
-  - [~] 5.1 Create the `mitm-spool` crate skeleton and `config.rs`
+  - [x] 5.1 Create the `mitm-spool` crate skeleton and `config.rs`
     - Manifest: `mitm-record.workspace = true` and `mitm-ports.workspace = true`; add `mitm-record` and `mitm-spool` to `[workspace.dependencies]` here, by path
     - `lib.rs`: `#![forbid(unsafe_code)]`, the lint block, and `pub mod` for every module of the design's crate layout (`config`, `layout`, `yaml`, `element`, `compress`, `batch`, `landing`, `spill`, `journal`, `startup`, `task`, `error`), each a doc-only file except `config.rs` and `yaml/mod.rs` with `yaml/scalar.rs`
     - `config.rs`: `SpoolConfig` with the defaults of the design, `RawSpoolSettings`, `SpoolSettingError` naming the setting and the value, and `SpoolConfig::validate` with the ranges of Requirement 4 criteria 12 and 15, checked whether or not batching is enabled
     - Re-export `SessionBatching` from `mitm-record`
     - _Requirements: 4.11, 4.12, 4.15, 6.4, 9.8_
-  - [~] 5.2 Write the Property 18 tests in `config.rs`
+  - [x] 5.2 Write the Property 18 tests in `config.rs`
     - Add `proptest.workspace = true` to the `[dev-dependencies]` of `mitm-spool` in this task
     - For any value outside the range of each setting, including while batching is disabled, `validate` fails and the error names the setting and the value; for any valid values it succeeds and preserves them; unit test of the defaults (batching on, compression off, rotation on, 1,000, 60, 64 MiB, 1 MiB, per-host)
     - **Property 18: Invalid settings are rejected**
     - **Validates: Requirements 4.12, 4.15**
-  - [~] 5.3 Implement `layout.rs`
+  - [x] 5.3 Implement `layout.rs`
     - `host_dir_name_bytes(&[u8])` using `mitm_ports::is_plain_dns_name`, `host_dir_name(&NormalizedHost)`, and the 255-byte limit error
     - Time_Bucket, Payload_Directory, and Payload_File paths from a `SpoolTimestamp` and a kind; `batch_identifier` for each Batch_Key kind; the Batch_File name with the run's extension; Staging_File names and the regular expression grammar of the design as hand-written matchers; `parse_ready_path` for manifest collection (no `..`, no absolute path, every component in its grammar)
     - _Requirements: 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, 1.13, 1.15, 8.3, 8.9_
-  - [~] 5.4 Write the Property 1 test in `crates/mitm-spool/tests/prop_layout.rs`
+  - [x] 5.4 Write the Property 1 test in `crates/mitm-spool/tests/prop_layout.rs`
     - For any host, Record kind, and Finalize_Time, the Time_Bucket path has the UTC fields zero-padded, the kind directory matches the Record kind, the Payload_Directory is `ready/<host-dir>/payload`, and the Host_Directory does not depend on the port of any URL
     - **Property 1: Ready_Area paths have the defined shape**
     - **Validates: Requirements 1.3, 1.4, 1.5, 3.1, 8.9**
@@ -248,23 +248,23 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - For any two different byte strings (arbitrary bytes, not only UTF-8), through `host_dir_name_bytes`, the names differ; each name uses only `[a-z0-9._-]`, is not `.` or `..`, has no `/`, equals the host for a Plain_DNS_Name, starts with `_` otherwise, and is at most 255 bytes for a host of at most 64 bytes; add fixed cases for `[::1]`, `[2001:db8::1]`, `::1`, the empty host, and a 300-byte host (too long, so no directory)
     - **Property 2: Host directory names are safe and injective**
     - **Validates: Requirements 1.6, 1.7, 1.8, 1.9**
-  - [~] 5.6 Write the Property 3 test in `crates/mitm-spool/tests/prop_identifiers.rs`
+  - [x] 5.6 Write the Property 3 test in `crates/mitm-spool/tests/prop_identifiers.rs`
     - For any Record and Batch, splitting the Record_Identifier and Batch_Identifier at `_` yields the components of its row in "Names in the Spool", the Batch_File name is the Batch_Identifier plus the run's single extension, and every name uses only `[0-9A-Za-z._-]` and is at most 255 bytes
     - **Property 3: Identifiers render to their defined components**
     - **Validates: Requirements 1.10, 1.12, 1.13, 1.14, 1.15, 1.17, 5.10, 8.3**
-  - [~] 5.7 Implement the emitter in `yaml/mod.rs` and `yaml/scalar.rs`
+  - [x] 5.7 Implement the emitter in `yaml/mod.rs` and `yaml/scalar.rs`
     - `Node` (`Str`, `Int` checked to 9,007,199,254,740,991, `Bool`, `Seq`, `Map`), `write_document` (a `---` line, block style, two spaces per level, `[]` for an empty sequence), and `scalar::escape` with exactly the escape table of Requirement 5 criterion 4
     - No directive, tag, anchor, alias, flow mapping, comment, `...` marker, or null is ever written; long strings stay on one line
     - Unit tests: the key rule of Requirement 5 criterion 5 for a given key, escape of each class (quote, backslash, C0, C1, U+2028, U+2029, U+FEFF, U+FFFE, U+FFFF, astral), integer range
     - _Requirements: 5.1, 5.3, 5.4, 5.5, 5.13_
-  - [~] 5.8 Implement `element.rs` and the base64 function
+  - [x] 5.8 Implement `element.rs` and the base64 function
     - `to_node(&Record, &Payload encoding context)` writing every key of "Element schema, version 1" in the listed order, omitting absent keys and writing no null, with `text` and `payload` encodings, `fields` as sequences of `{name, value}` mappings, timestamps in the 26-character form, and `schema_version: 1`
     - A small RFC 4648 base64 encoder and decoder in `mitm-spool` (no crate)
     - Unit tests: every Element has `schema_version: 1`; the full key list obeys Requirement 5 criterion 5; base64 round trip and padding
     - _Requirements: 5.2, 5.9, 5.10, 5.11, 5.12, 5.13, 5.14, 8.4_
 
 - [ ] 6. Test support and the independent YAML 1.2 readers
-  - [~] 6.1 Create `crates/mitm-spool/tests/support/mod.rs` and `records.rs`
+  - [x] 6.1 Create `crates/mitm-spool/tests/support/mod.rs` and `records.rs`
     - `mod.rs` starts with `#![allow(dead_code)]` as `crates/mitm-http1/tests/support/mod.rs` does, declares `records`, `yaml12_strict`, `yaml12_saphyr`, `decode`, `crash`, `log_capture`, and `workload`, and every file except `records.rs` and `decode.rs` is a doc-only stub that a later task fills
     - `decode.rs` holds the common `YamlTree` type (`Str`, `Int`, `Bool`, `Seq`, `Map` with key order kept)
     - `records.rs`: proptest strategies for all twelve kinds, every optional key present and absent, UTF-8 and non-UTF-8 text and payloads (empty included), control characters, U+2028, U+FEFF, astral characters, repeated and mixed-case header names, payloads above and below the Inline_Payload_Limit, hosts of arbitrary bytes, and the `yaml_special_headers` strategy (names and values from the design's list: `yes`, `no`, `y`, `n`, `on`, `off`, `true`, `false`, `null`, `Null`, `~`, `0o17`, `0x1F`, `12`, `-3`, `1e3`, `.inf`, `.nan`, empty and whitespace strings, strings starting with `-`, `?`, `:`, `#`, `&`, `*`, `!`, `|`, `>`, `%`, `@`, or a backtick, strings with `: ` and ` #`, control characters, U+2028, U+FEFF, non-ASCII text, and non-UTF-8 bytes)
