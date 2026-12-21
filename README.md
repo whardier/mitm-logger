@@ -50,7 +50,8 @@ The foundation spec is complete. It delivers the Workspace, the command line, co
 Built:
 
 - `mitm-logger ca init`, `ca export`, and `ca fingerprint`.
-- `mitm-logger run`, which loads the CA, logs its fingerprint, and waits for SIGINT or SIGTERM. It then exits with status 0.
+- `mitm-logger run`, which loads the CA, logs its fingerprint, starts the Spool writer when a Spool path is set, and waits for SIGINT or SIGTERM. It then exits with status 0.
+- The Spool writer: with `--spool-path`, `run` creates the Spool and its journal and finalizes it at shutdown. No Records are fed into it yet, because capture is not built.
 - Configuration from flags, a Config_File, and defaults.
 - Log output to standard error, as text or JSON.
 
@@ -127,7 +128,7 @@ mitm-logger [OPTIONS] [COMMAND]
 
 | Command | Effect |
 |---|---|
-| `run` | Load the root CA and run until SIGINT or SIGTERM. This is the default: a bare `mitm-logger` runs `run`. |
+| `run` | Load the root CA, start the Spool writer when a Spool path is set, and run until SIGINT or SIGTERM. This is the default: a bare `mitm-logger` runs `run`. |
 | `ca init` | Create the root CA at the CA path and print its fingerprint. Fails if a CA already exists there. |
 | `ca export [--format pem\|der] [OUTPUT_FILE]` | Write the CA certificate, never the private key, to `OUTPUT_FILE` or to standard output. The format defaults to `pem`. An existing output file is overwritten. |
 | `ca fingerprint` | Print the SHA-256 fingerprint of the CA certificate. |
@@ -191,7 +192,22 @@ batch_age_limit = 30
 compression = true
 ```
 
-The spool settings are read, merged, and validated today, through `mitm_spool::SpoolConfig::validate`. `run` does not start the Spool writer yet, so a Spool path creates no directory or file until the spool spec wires it (task 13.2). The booleans take an explicit value (`--batching false`). Every spool value is validated even when no Spool path is set, and even when a flag overrides a Config_File value, so an invalid value exits with status 2 on every command, including `ca fingerprint`.
+The spool settings are read, merged, and validated through `mitm_spool::SpoolConfig::validate`. The booleans take an explicit value (`--batching false`). Every spool value is validated even when no Spool path is set, and even when a flag overrides a Config_File value, so an invalid value exits with status 2 on every command, including `ca fingerprint`.
+
+#### `run` with a Spool path
+
+Without `--spool-path` (or `spool.path`), `run` creates no Spool and touches no file for it. With one, `run` starts the Spool writer after the CA load and logs `spool writer started`:
+
+```sh
+mitm-logger ca init
+mitm-logger --spool-path /var/lib/mitm-logger/spool run
+```
+
+- It creates `<spool>/lock`, `<spool>/tmp/`, `<spool>/ready/`, and `<spool>/journal/`, and one Journal_File in `journal/` named `<UTC timestamp>_<pid>.log`, for example `20261221T165807.595431766Z_1065787.log`.
+- SIGHUP closes the current Journal_File and creates a new one whose name sorts later. The newer file shows that the SIGHUP was handled. SIGHUP never starts a shutdown, and without a Spool path it does nothing.
+- SIGINT or SIGTERM finalizes every open Batch, closes the Journal_File, releases the lock, and exits with status 0. `tmp/` is then empty.
+- A Spool that cannot be started (for example the path is a file, or another process holds the lock) logs `spool writer failed to start`, prints the cause to standard error, and exits with status 1 before anything else runs.
+- Nothing writes Records yet, so the Journal_File stays empty and `ready/` has no Batch_File until the capture specs are built.
 
 Every value is validated before the CA is loaded, including a Config_File value that a flag overrides. An invalid value is reported as `invalid setting <setting> = "<value>": <reason>` and exits with status 2.
 

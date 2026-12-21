@@ -3,9 +3,21 @@
 | Part | State | Delivered by |
 |---|---|---|
 | Everything on this page | Designed, not built | [spool](../.kiro/specs/mitm-logger-spool/design.md). `tasks.md` is drafted and no task has started. |
+| Starting the writer in `run`, SIGHUP rotation, shutdown hook | Built | spool task 13.2; see "Running with a Spool" below |
 | Real Records fed into the spool | Planned | http-capture, ws-sse, http2 (requirements only) |
 
-**Nothing here exists as code yet.** `mitm-logger run` creates no Spool and accepts no `spool` setting. The `mitm-spool` and `mitm-record` crates are empty placeholders. The design may change before it is built. The sections below follow the [spool design](../.kiro/specs/mitm-logger-spool/design.md), and the rules a Consumer can rely on are in the spool spec's `requirements.md`. The file format is in [record-format.md](record-format.md), and the format rules for writers are in [spool-format.md](../.kiro/steering/project/spool-format.md).
+**The rows above say what is built.** `mitm-logger run --spool-path <dir>` starts the writer today (see "Running with a Spool"); nothing feeds Records into it until a capture spec is built. The rest of this page is not yet rewritten from the code (spool task 15.7). The design may change before it is built. The sections below follow the [spool design](../.kiro/specs/mitm-logger-spool/design.md), and the rules a Consumer can rely on are in the spool spec's `requirements.md`. The file format is in [record-format.md](record-format.md), and the format rules for writers are in [spool-format.md](../.kiro/steering/project/spool-format.md).
+
+## Running with a Spool
+
+Built (task 13.2), run against the debug binary:
+
+```sh
+mitm-logger ca init
+mitm-logger --spool-path /var/lib/mitm-logger/spool run
+```
+
+After the CA load, `run` reads 16 bytes from `/dev/urandom` for the run id, starts the writer with the process id, and creates `lock`, `tmp/`, `ready/`, `journal/`, and one Journal_File named `<timestamp>_<pid>.log`. SIGHUP creates a newer Journal_File; the first one then receives nothing more. SIGINT or SIGTERM runs the `spool` shutdown hook, which finalizes the Batches, closes the Journal_File, and releases the lock, and the process exits with status 0 with `tmp/` empty. A Spool that cannot start exits with status 1. Without a Spool path none of this happens and no file is touched.
 
 ## What the Spool is
 

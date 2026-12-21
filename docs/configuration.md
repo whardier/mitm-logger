@@ -5,7 +5,7 @@
 | Config_File, flags, defaults, validation, exit statuses, logging, signals | Built | [foundation](../.kiro/specs/mitm-logger-foundation/design.md) |
 | Relay settings (listeners, allow list, upstream CA, and more) | Designed, not built | [relay](../.kiro/specs/mitm-logger-relay/design.md), section "Relay settings" |
 | Spool settings: parsing, merging, validation | Built | [spool](../.kiro/specs/mitm-logger-spool/design.md), section "Settings" (task 13.1) |
-| Spool settings: starting the writer, SIGHUP | Designed, not built | [spool](../.kiro/specs/mitm-logger-spool/design.md), task 13.2 |
+| Spool settings: starting the writer, SIGHUP | Built | [spool](../.kiro/specs/mitm-logger-spool/design.md), task 13.2 |
 | Capture settings (redaction, content decoding) | Planned | http-capture (requirements only) |
 
 Everything under "Built" below was read from `crates/mitm-logger/src` and run against the debug binary. The rules that new settings follow are in [ca-and-configuration.md](../.kiro/steering/project/ca-and-configuration.md). The README has the short form.
@@ -119,13 +119,15 @@ JSON format, one object per line, with the fields under `fields`:
 {"timestamp":"2026-12-20T19:10:25.211960Z","level":"INFO","fields":{"message":"shutdown started","signal":"Terminate"},"target":"mitm_logger::shutdown"}
 ```
 
-Today the process writes two entries at `info` level: `ca loaded` with the `ca_fingerprint` and `ca_path` fields when `run` has loaded the CA, and `shutdown started` with the `signal` field (`Interrupt` or `Terminate`). A second signal during shutdown writes one `warn` entry. With `log.level = "warn"` a normal `run` writes nothing.
+Today the process writes these entries at `info` level (with a Spool path, also `spool writer started` with `spool_path`, and `SIGHUP received, rotating the journal`): `ca loaded` with the `ca_fingerprint` and `ca_path` fields when `run` has loaded the CA, and `shutdown started` with the `signal` field (`Interrupt` or `Terminate`). A second signal during shutdown writes one `warn` entry. With `log.level = "warn"` a normal `run` writes nothing.
 
 A CA private key, a header in the Redacted_Header_Names, and a captured payload are never logged. Code that handles such a value wraps it in a `Secret`, whose `Debug` and `Display` output never reveals the content.
 
 ## Signals and shutdown
 
-`run` installs handlers for SIGINT and SIGTERM. The first one starts a Graceful_Shutdown: the registered hooks run in registration order and the process exits with status 0. A second signal while the hooks run drops them, writes a `warn` entry, and exits with status 130. No hook is registered today, so a shutdown completes at once. SIGHUP is not handled yet. The spool design adds it (task 13.2), for journal rotation only: it closes the current Journal_File and starts a new one, and the newer file shows that the signal was handled (see [spooling.md](spooling.md)).
+`run` installs handlers for SIGINT and SIGTERM. The first one starts a Graceful_Shutdown: the registered hooks run in registration order and the process exits with status 0. A second signal while the hooks run drops them, writes a `warn` entry, and exits with status 130. With a Spool path, `run` registers one hook, `spool`, that finalizes the Spool (see [spooling.md](spooling.md)); without one no hook is registered and a shutdown completes at once.
+
+`run` also handles SIGHUP outside the shutdown signals. It never starts a shutdown. With a Spool path it closes the current Journal_File and starts a new one, and the newer file shows that the signal was handled. Without a Spool path it writes a `debug` entry only. `run` starts the Spool writer after the CA load and before anything else; a `StartupError` is logged as `spool writer failed to start` and exits with status 1.
 
 ## Planned settings
 

@@ -463,7 +463,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 13. Settings, startup wiring, signals, and the process tests (foundation amendment A8)
-  - [-] 13.1 Add the spool settings to `mitm-logger`
+  - [x] 13.1 Add the spool settings to `mitm-logger`
     - Add `mitm-spool.workspace = true` and `mitm-record.workspace = true` to the `mitm-logger` manifest in this task
     - `config.rs`: a `[spool]` section (`path`, `batching`, `batch_record_limit`, `batch_age_limit`, `batch_byte_limit`, `inline_payload_limit`, `compression`, `session_batching`, `journal_rotation`) with `deny_unknown_fields`, the matching `Overrides` and `Settings` fields, `resolve` for each (flag, then Config_File, then default), and validation through `SpoolConfig::validate`; an invalid value is reported as `invalid setting <setting> = "<value>": <reason>`, exit status 2, before the CA load and any listener; the spool path must be absolute and non-empty
     - `cli.rs`: the flags `--spool-path`, `--batching`, `--batch-record-limit`, `--batch-age-limit`, `--batch-byte-limit`, `--inline-payload-limit`, `--compression`, `--session-batching`, and `--journal-rotation`, global like the existing flags, the booleans taking an explicit `true` or `false`, each with help text
@@ -472,7 +472,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - README step: add the settings and flags to the README tables, run `mitm-logger --help` and one example per setting, and check each default, key, and flag against `config.rs` and `cli.rs`
     - Add the nine rows to the table in `.kiro/steering/project/ca-and-configuration.md` in this task
     - _Requirements: 2.17, 4.11, 4.12, 4.15, 6.4, 9.8_
-  - [~] 13.2 Wire the writer into `run`
+  - [x] 13.2 Wire the writer into `run`
     - Read 16 bytes from `/dev/urandom` with `std::fs` in the binary for the `RunId`, create the `IdGenerator`, and call `SpoolWriter::start` with `RealFileSystem`, `SystemClock`, the config, and `std::process::id()` after the CA load and before any listener; a `StartupError` is logged and exits with status 1; no spool path means no writer and no file access
     - Register a `Shutdown` hook that calls `SpoolHandle::shutdown`, and remove the `#[expect(dead_code)]` attribute of `shutdown.rs` that this use fulfils
     - Handle SIGHUP with `tokio::signal::unix` outside the shutdown signals and call `rotate_journal`, without starting a shutdown

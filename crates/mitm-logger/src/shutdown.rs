@@ -63,6 +63,39 @@ impl SignalSource for OsSignals {
     }
 }
 
+/// A source of SIGHUP requests. SIGHUP never starts a shutdown; it rotates the journal.
+pub trait HangupSource {
+    /// Wait for the next SIGHUP.
+    fn next(&mut self) -> impl Future<Output = ()> + Send;
+}
+
+/// The operating system SIGHUP.
+#[cfg(unix)]
+pub struct OsHangups {
+    hangup: tokio::signal::unix::Signal,
+}
+
+#[cfg(unix)]
+impl OsHangups {
+    /// Install the SIGHUP handler. Must run inside a tokio runtime.
+    pub fn new() -> io::Result<Self> {
+        use tokio::signal::unix::{SignalKind, signal};
+        Ok(Self {
+            hangup: signal(SignalKind::hangup())?,
+        })
+    }
+}
+
+#[cfg(unix)]
+impl HangupSource for OsHangups {
+    async fn next(&mut self) {
+        // `recv` returns None only when the driver is gone; then no SIGHUP can arrive.
+        if self.hangup.recv().await.is_none() {
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
 /// The ordered registry of async shutdown hooks and the cancellation token.
 pub struct Shutdown {
     token: CancellationToken,
@@ -75,10 +108,6 @@ impl Default for Shutdown {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "token and hooks are used by the relay spec")
-)]
 impl Shutdown {
     pub fn new() -> Self {
         Self {
@@ -88,6 +117,10 @@ impl Shutdown {
     }
 
     /// A handle that is cancelled by the first signal.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the token is used by the relay spec")
+    )]
     pub fn token(&self) -> CancellationToken {
         self.token.clone()
     }

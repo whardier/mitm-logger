@@ -17,21 +17,23 @@ mod shutdown;
 #[cfg(test)]
 mod shutdown_tests;
 
-use std::io;
+use std::io::{self, Read};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use clap::Parser;
 use mitm_ca::CaPaths;
 use mitm_clock::SystemClock;
 use mitm_fs::RealFileSystem;
+use mitm_record::ids::RunId;
 
 use crate::cli::{CaCommand, Cli, Command};
 use crate::commands::{CommandError, EXIT_FAILURE, EXIT_SUCCESS};
 use crate::config::{
     ConfigError, Settings, default_ca_path, default_config_path, read_config_file, user_config_dir,
 };
-use crate::shutdown::OsSignals;
+use crate::shutdown::{OsHangups, OsSignals};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
@@ -72,22 +74,22 @@ fn load_settings(cli: &Cli) -> Result<Settings, ConfigError> {
 
 async fn execute(cli: &Cli) -> Result<i32, CommandError> {
     let settings = load_settings(cli)?;
-    let fs = RealFileSystem::new();
-    let clock = SystemClock::new();
+    let fs = Arc::new(RealFileSystem::new());
+    let clock = Arc::new(SystemClock::new());
     let paths = CaPaths::new(&settings.ca_path);
     let mut stdout = io::stdout().lock();
 
     match cli.command_or_default() {
         Command::Ca(CaCommand::Init) => {
-            commands::ca_init(&fs, &clock, &paths, &mut stdout).await?;
+            commands::ca_init(&*fs, &*clock, &paths, &mut stdout).await?;
         }
         Command::Ca(CaCommand::Fingerprint) => {
-            commands::ca_fingerprint(&fs, &clock, &paths, &mut stdout).await?;
+            commands::ca_fingerprint(&*fs, &*clock, &paths, &mut stdout).await?;
         }
         Command::Ca(CaCommand::Export(args)) => {
             commands::ca_export(
-                &fs,
-                &clock,
+                &*fs,
+                &*clock,
                 &paths,
                 args.format,
                 args.output_file.as_deref(),
@@ -100,15 +102,30 @@ async fn execute(cli: &Cli) -> Result<i32, CommandError> {
                 target: "signal handlers".to_string(),
                 source,
             })?;
+            let mut hangups = OsHangups::new().map_err(|source| CommandError::Output {
+                target: "signal handlers".to_string(),
+                source,
+            })?;
             return commands::run(
-                &fs,
-                &clock,
+                fs,
+                clock,
                 &settings,
                 |level, format| logging::init(level, format).map_err(|error| error.to_string()),
+                read_run_id,
+                std::process::id(),
                 &mut signals,
+                &mut hangups,
             )
             .await;
         }
     }
     Ok(EXIT_SUCCESS)
+}
+
+/// Reads 16 random bytes from `/dev/urandom` for the `RunId` of one run, so that names and
+/// identifiers stay unique across restarts.
+fn read_run_id() -> io::Result<RunId> {
+    let mut bytes = [0_u8; 16];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    Ok(RunId::from_bytes(bytes))
 }
