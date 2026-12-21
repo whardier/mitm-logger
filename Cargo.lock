@@ -635,6 +635,7 @@ dependencies = [
  "mitm-ca",
  "mitm-clock",
  "mitm-fs",
+ "mitm-logger",
  "mitm-ports",
  "mitm-record",
  "mitm-spool",

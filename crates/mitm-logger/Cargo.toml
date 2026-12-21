@@ -7,6 +7,11 @@ publish.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# Compiles the test-only hook of `src/test_hook.rs` that lands one synthetic Batch_File.
+# Only the self dev-dependency below turns it on, so no default or release build has it.
+test-support = ["mitm-spool/test-support"]
+
 [dependencies]
 clap.workspace = true
 mitm-ca.workspace = true
@@ -29,3 +34,4 @@ rcgen.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 time.workspace = true
+mitm-logger = { workspace = true, features = ["test-support"] }

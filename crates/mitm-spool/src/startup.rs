@@ -111,10 +111,12 @@ where
     sync_startup_entries(fs.as_ref(), spool, spool_created).await?;
 
     // Step 6: delete what the Landing_Manifests of earlier runs name.
-    let unfinished = collect_manifests(fs.as_ref(), spool, &tmp).await;
+    collect_manifests(fs.as_ref(), spool, &tmp).await;
 
-    // Step 7: delete every Staging_File of an earlier run.
-    sweep_tmp(fs.as_ref(), &tmp, &unfinished).await;
+    // Step 7: delete every Staging_File of an earlier run, a Landing_Manifest whose
+    // collection failed included. The writer never retries, and a Batch that is lost this
+    // way is a gap that the Consumer detects.
+    sweep_tmp(fs.as_ref(), &tmp).await;
 
     // Steps 8 and 9 (journal part): the first Journal_File and the journal task.
     let params = JournalParams {
@@ -275,14 +277,13 @@ fn complete_lines(bytes: &[u8]) -> impl Iterator<Item = &str> {
 /// manifest line names, ignoring a file that is absent. Lists no Ready_Area directory and
 /// reads no Journal_File.
 ///
-/// Returns the names of the manifests whose collection did not finish because a read or a
-/// delete failed. The sweep keeps those, so that the next startup collects again.
-async fn collect_manifests<F: FileSystem>(fs: &F, spool: &Path, tmp: &Path) -> Vec<String> {
+/// A read error or a delete error is logged and skipped. The sweep deletes the manifest all
+/// the same, so a file that could not be deleted stays in the Ready_Area and is never retried.
+async fn collect_manifests<F: FileSystem>(fs: &F, spool: &Path, tmp: &Path) {
     let names = list_names(fs, tmp, |name| {
         name.starts_with(MANIFEST_PREFIX) && is_staging_name(name)
     })
     .await;
-    let mut unfinished = Vec::new();
     for name in names {
         let manifest = tmp.join(&name);
         let bytes = match fs.read(&manifest).await {
@@ -294,11 +295,9 @@ async fn collect_manifests<F: FileSystem>(fs: &F, spool: &Path, tmp: &Path) -> V
                     cause = %error,
                     "cannot read a Landing_Manifest during startup"
                 );
-                unfinished.push(name);
                 continue;
             }
         };
-        let mut complete = true;
         for line in complete_lines(&bytes) {
             if parse_ready_path(line).is_none() {
                 continue;
@@ -313,23 +312,17 @@ async fn collect_manifests<F: FileSystem>(fs: &F, spool: &Path, tmp: &Path) -> V
                         cause = %error,
                         "cannot delete a file named by a Landing_Manifest during startup"
                     );
-                    complete = false;
                 }
             }
         }
-        if !complete {
-            unfinished.push(name);
-        }
     }
-    unfinished
 }
 
-/// Requirement 2 criterion 14. Deletes every Staging_File in the Tmp_Area except the
-/// manifests in `keep`, and leaves every other name alone. A failed delete is logged and
-/// skipped (Requirement 7 criterion 5).
-async fn sweep_tmp<F: FileSystem>(fs: &F, tmp: &Path, keep: &[String]) {
+/// Requirement 2 criterion 14. Deletes every Staging_File in the Tmp_Area, and leaves every
+/// other name alone. A failed delete is logged and skipped (Requirement 7 criterion 5).
+async fn sweep_tmp<F: FileSystem>(fs: &F, tmp: &Path) {
     let names = list_names(fs, tmp, is_staging_name).await;
-    for name in names.into_iter().filter(|name| !keep.contains(name)) {
+    for name in names {
         let path = tmp.join(&name);
         match fs.remove_file(&path).await {
             Ok(()) => {}
@@ -670,8 +663,34 @@ mod tests {
         started.journal.shutdown().await;
     }
 
+    /// A shared buffer that a test subscriber writes to.
+    #[derive(Clone, Default)]
+    struct LogBuffer(Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for LogBuffer {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogBuffer {
+        type Writer = LogBuffer;
+
+        fn make_writer(&'a self) -> Self::Writer {
+            self.clone()
+        }
+    }
+
     #[tokio::test]
-    async fn a_manifest_whose_collection_failed_is_kept_for_the_next_start() {
+    async fn a_manifest_whose_collection_failed_is_logged_and_deleted() {
         let fs = MemFs::new();
         let manifest = old_staging(StagingKind::Manifest);
         put(&fs, &spool().join(BATCH), b"data").await;
@@ -683,16 +702,36 @@ mod tests {
         .await;
         // The first remove is the check file, the second deletes the named file.
         fs.fail_on(Op::RemoveFile, 2);
+        let logs = LogBuffer::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(logs.clone())
+            .with_ansi(false)
+            .finish();
+        let guard = tracing::subscriber::set_default(subscriber);
         let started = run(&fs).await.unwrap().unwrap();
+        drop(guard);
+
+        // The file that could not be deleted stays, and the manifest is gone: nothing retries.
         assert!(fs.exists(&spool().join(BATCH)));
-        assert_eq!(names(&fs, "/spool/tmp"), [manifest]);
+        assert!(names(&fs, "/spool/tmp").is_empty());
+        let text = String::from_utf8_lossy(
+            &logs
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        )
+        .into_owned();
+        assert!(
+            text.contains("cannot delete a file named by a Landing_Manifest")
+                && text.contains(BATCH),
+            "{text}"
+        );
         started.journal.shutdown().await;
         // Dropping the lock lets the next start take it, as after a process exit.
         drop(started);
 
         let started = run(&fs).await.unwrap().unwrap();
-        assert!(!fs.exists(&spool().join(BATCH)));
-        assert!(names(&fs, "/spool/tmp").is_empty());
+        assert!(fs.exists(&spool().join(BATCH)));
         started.journal.shutdown().await;
     }
 

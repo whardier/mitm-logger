@@ -245,13 +245,17 @@ where
                 Arc::clone(&fs),
                 Arc::clone(&clock),
                 Some(config.clone()),
-                ids,
+                Arc::clone(&ids),
                 pid,
             )
             .await;
             match started {
                 Ok(handle) => {
                     tracing::info!(spool_path = %config.path.display(), "spool writer started");
+                    #[cfg(feature = "test-support")]
+                    if let Some(handle) = &handle {
+                        crate::test_hook::spawn(handle.clone(), ids, Arc::clone(&clock));
+                    }
                     handle
                 }
                 Err(error) => {

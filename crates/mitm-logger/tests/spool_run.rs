@@ -4,12 +4,14 @@
 //! with the `kill` command, so no extra dependency is needed. Every child is killed on failure
 //! and every wait has a timeout.
 //!
-//! `run` does not capture traffic yet, so the binary writes no Batch_File and no Journal_Line.
-//! This test therefore checks everything about the Journal_Files that does not need a line:
-//! their names, their creation order, that SIGHUP creates the next file even after an external
-//! tool renamed the current one, and that no file receives anything it should not. The rule
-//! that a renamed file receives its later Journal_Lines until the SIGHUP is checked by Property
-//! 29 in `crates/mitm-spool/tests/prop_journal.rs`, where lines can be produced.
+//! `run` does not capture traffic yet, so a plain run writes no Batch_File and no Journal_Line.
+//! The first test checks everything about the Journal_Files that does not need a line: their
+//! names, their creation order, that SIGHUP creates the next file even after an external tool
+//! renamed the current one, and that no file receives anything it should not. The second test
+//! starts the binary built with the `test-support` feature (the self dev-dependency of
+//! `Cargo.toml`) and uses its test-only hook (`src/test_hook.rs`) to land one synthetic
+//! Batch_File on demand, so it can check that a renamed Journal_File receives the Journal_Line
+//! of a later Batch_File until the SIGHUP, and that the new file receives the ones after it.
 
 #![cfg(unix)]
 
@@ -313,4 +315,127 @@ fn run_with_a_spool_path_keeps_the_journal_rules_across_sighup_and_sigterm() {
     );
     assert!(file_bytes(&renamed_path).is_empty());
     assert!(file_bytes(&spool.join("journal").join(&second_name)).is_empty());
+}
+
+/// The lines of a Journal_File, each with its LF removed. Fails when the bytes do not end in LF.
+fn journal_lines(path: &Path) -> Vec<String> {
+    let text = String::from_utf8(file_bytes(path)).expect("utf8 journal");
+    assert!(
+        text.is_empty() || text.ends_with('\n'),
+        "a Journal_Line ends with LF: {text:?}"
+    );
+    text.lines().map(str::to_owned).collect()
+}
+
+/// Asks the hook to land one Batch_File and waits until `journal` holds `count` lines.
+fn land_one_batch(trigger: &Path, journal: &Path, count: usize) -> Vec<String> {
+    std::fs::write(trigger, b"").expect("create trigger file");
+    let deadline = Instant::now() + TIMEOUT;
+    loop {
+        let lines = journal_lines(journal);
+        if lines.len() >= count {
+            return lines;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{} never held {count} lines: {lines:?}",
+            journal.display()
+        );
+        thread::sleep(POLL);
+    }
+}
+
+#[test]
+fn a_renamed_journal_file_receives_lines_until_sighup_and_the_new_file_after() {
+    let home = tempfile::tempdir().expect("tempdir");
+    let ca_dir = home.path().join("ca");
+    let ca_arg = ca_dir.to_str().expect("utf8 path");
+    init_ca(home.path(), ca_arg);
+    let spool = home.path().join("spool");
+    let spool_arg = spool.to_str().expect("utf8 path");
+    let trigger = home.path().join("land-trigger");
+    // One Record per Batch, so each triggered Record lands its own Batch_File at once.
+    let args = [
+        "--ca-path",
+        ca_arg,
+        "--spool-path",
+        spool_arg,
+        "--batch-record-limit",
+        "1",
+        "run",
+    ];
+
+    let mut child = command(home.path(), &args);
+    child.env("MITM_LOGGER_TEST_LAND_TRIGGER", &trigger);
+    let mut child = ChildGuard(child.spawn().expect("spawn run"));
+    let lines = forward_lines(child.0.stderr.take().expect("stderr pipe"));
+    wait_for_line(&lines, "spool writer started");
+
+    let names = journal_names(&spool);
+    assert_eq!(names.len(), 1, "expected one Journal_File: {names:?}");
+    let first_name = names[0].clone();
+    let first_path = spool.join("journal").join(&first_name);
+
+    // An external tool renames the current file. The writer holds the open file, so a line
+    // appended before the SIGHUP goes to the renamed file (Requirement 9 criterion 9).
+    let renamed_name = format!("{first_name}.renamed");
+    let renamed_path = spool.join("journal").join(&renamed_name);
+    std::fs::rename(&first_path, &renamed_path).expect("rename the Journal_File");
+    let before_hup = land_one_batch(&trigger, &renamed_path, 1);
+    assert_eq!(before_hup.len(), 1, "one Batch_File so far: {before_hup:?}");
+    let landed = &before_hup[0];
+    assert!(
+        landed.starts_with("ready/") && landed.ends_with(".yaml"),
+        "unexpected Journal_Line {landed:?}"
+    );
+    assert!(
+        spool.join(landed).is_file(),
+        "the Journal_Line names a Batch_File that is not in the Ready_Area: {landed}"
+    );
+    assert!(
+        !first_path.exists(),
+        "the old name must not be recreated by the writer"
+    );
+
+    // SIGHUP: the next file appears, and the renamed file gets nothing more.
+    send_signal(&child.0, "HUP");
+    let names = wait_for_journal_count(&spool, 2);
+    let second_name = names
+        .iter()
+        .find(|name| **name != renamed_name)
+        .expect("a file that is not the renamed one")
+        .clone();
+    let second_path = spool.join("journal").join(&second_name);
+    assert!(second_name > renamed_name, "the new name must sort last");
+    assert!(
+        journal_lines(&second_path).is_empty(),
+        "the new file starts empty"
+    );
+    let after_hup = land_one_batch(&trigger, &second_path, 1);
+    assert_eq!(
+        after_hup.len(),
+        1,
+        "one line in the new file: {after_hup:?}"
+    );
+    assert_ne!(
+        after_hup[0], before_hup[0],
+        "the second line names a different Batch_File"
+    );
+    assert!(
+        spool.join(&after_hup[0]).is_file(),
+        "the second Batch_File is missing: {}",
+        after_hup[0]
+    );
+    assert_eq!(
+        journal_lines(&renamed_path),
+        before_hup,
+        "the renamed file receives nothing after the SIGHUP"
+    );
+
+    send_signal(&child.0, "TERM");
+    let status = wait_with_timeout(&mut child.0).expect("exit after SIGTERM");
+    assert_eq!(status.code(), Some(0), "SIGTERM exit status: {status:?}");
+    assert_eq!(journal_lines(&renamed_path), before_hup);
+    assert_eq!(journal_lines(&second_path), after_hup);
+    assert_eq!(journal_names(&spool).len(), 2);
 }

@@ -35,6 +35,7 @@ repository = "https://github.com/whardier/mitm-logger"
 mitm-ca = { path = "crates/mitm-ca" }
 mitm-clock = { path = "crates/mitm-clock" }
 mitm-fs = { path = "crates/mitm-fs" }
+mitm-logger = { path = "crates/mitm-logger" }
 mitm-ports = { path = "crates/mitm-ports" }
 mitm-record = { path = "crates/mitm-record" }
 mitm-spool = { path = "crates/mitm-spool" }

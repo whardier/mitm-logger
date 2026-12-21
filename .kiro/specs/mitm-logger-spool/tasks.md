@@ -531,6 +531,20 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
   - Confirm every task above is checked except the optional ones, the PR checklist of `.github/pull_request_template.md` is complete, and the amendments A6 to A8 of the foundation spec are checked
   - Ensure all tests pass, ask the user if questions arise.
 
+## Amendments
+
+- [x] A1. Delete every Landing_Manifest at startup, whatever the collection result
+  - [x] A1.1 Change `crates/mitm-spool/src/startup.rs` so that a Landing_Manifest whose collection failed (read error, or a delete error on a file it names) is logged and then deleted with every other Staging_File, instead of being kept for the next startup; a Spool_Writer never retries, and a lost Batch is a gap that the Consumer detects
+    - Replace the unit test `a_manifest_whose_collection_failed_is_kept_for_the_next_start` with one that checks the manifest is deleted and the failure is logged; update every property or example test that expects the manifest to be kept
+    - Update `design.md` (startup step 7 and the deviation note), `docs/spooling.md`, and the README where they describe a kept manifest
+    - _Requirements: 1.14 (Requirement 2 criterion 14), 9.13_
+- [x] A2. Process-level Journal_Line test through a test-only hook
+  - [x] A2.1 Add a test-only way for the `mitm-logger` process tests to make the running binary land one synthetic Batch_File (a hook that exists only when the `test-support` feature of `mitm-spool` is enabled for the test build, and is absent from the release binary), then extend `crates/mitm-logger/tests/spool_run.rs` to check that later Journal_Lines still reach a renamed Journal_File and that the first Journal_File receives nothing after SIGHUP
+    - Do not change production behaviour or the default feature set; check the release build does not contain the hook
+    - Update `design.md` and `docs/development.md` where they describe this test, and remove the "not covered" note from the module comment of `spool_run.rs`
+    - _Requirements: 9.9, 11.10_
+- [x] A3. Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`
+
 ## Notes
 
 - Tasks within one wave of the dependency graph below do not depend on each other. Execute waves in order.

@@ -1550,6 +1550,56 @@
         "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
         "timestamp": 1797875553606
       }
+    ],
+    "A1.1 Change `crates/mitm-spool/src/startup.rs` so that a Landing_Manifest whose collection failed (read error, or a delete error on a file it names) is logged and then deleted with every other Staging_File, instead of being kept for the next startup; a Spool_Writer never retries, and a lost Batch is a gap that the Consumer detects": [
+      {
+        "executionId": "d201ac2e-3ea5-4750-aec5-a436b2c47a62",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797876429336
+      },
+      {
+        "executionId": "d201ac2e-3ea5-4750-aec5-a436b2c47a62",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797876616178
+      }
+    ],
+    "A2.1 Add a test-only way for the `mitm-logger` process tests to make the running binary land one synthetic Batch_File (a hook that exists only when the `test-support` feature of `mitm-spool` is enabled for the test build, and is absent from the release binary), then extend `crates/mitm-logger/tests/spool_run.rs` to check that later Journal_Lines still reach a renamed Journal_File and that the first Journal_File receives nothing after SIGHUP": [
+      {
+        "executionId": "d201ac2e-3ea5-4750-aec5-a436b2c47a62",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797876433012
+      },
+      {
+        "executionId": "d201ac2e-3ea5-4750-aec5-a436b2c47a62",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797876617818
+      }
+    ],
+    "A1. Delete every Landing_Manifest at startup, whatever the collection result": [
+      {
+        "executionId": "d201ac2e-3ea5-4750-aec5-a436b2c47a62",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797876616181
+      }
+    ],
+    "A2. Process-level Journal_Line test through a test-only hook": [
+      {
+        "executionId": "d201ac2e-3ea5-4750-aec5-a436b2c47a62",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797876617821
+      }
+    ],
+    "A3. Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`": [
+      {
+        "executionId": "d201ac2e-3ea5-4750-aec5-a436b2c47a62",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797876620480
+      },
+      {
+        "executionId": "d201ac2e-3ea5-4750-aec5-a436b2c47a62",
+        "chatSessionId": "sess_d33c4d25-092c-44b9-bdf5-c9f47151f1eb",
+        "timestamp": 1797876765755
+      }
     ]
   }
 }

@@ -16,6 +16,8 @@ mod logging_props;
 mod shutdown;
 #[cfg(test)]
 mod shutdown_tests;
+#[cfg(feature = "test-support")]
+mod test_hook;
 
 use std::io::{self, Read};
 use std::path::PathBuf;
