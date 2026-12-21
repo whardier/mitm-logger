@@ -16,7 +16,7 @@ The terms (Interceptor, Spool, Batch_File, and the rest) are defined in [glossar
 |---|---|---|
 | [architecture.md](architecture.md) | System overview, layers, and how a connection flows from relay to capture to spool | Mixed |
 | [interception.md](interception.md) | Listeners, Target identification, host filtering, TLS interception, the byte-exact relay and the tap | Designed, not built |
-| [spooling.md](spooling.md) | The Spool layout, batching, atomic landing, Time_Buckets, the journal and how a Consumer knows a journal is final, Payload_Files, durability, the Consumer contract | Designed, not built |
+| [spooling.md](spooling.md) | The Spool layout, batching, atomic landing, Time_Buckets, the journal, how a Consumer knows a journal is final, a logrotate example, Payload_Files, durability, the Consumer contract | Designed, not built |
 | [record-format.md](record-format.md) | The YAML Batch_File and Element schema, for authors of a Consumer | Designed, not built |
 | [configuration.md](configuration.md) | The Config_File, settings and their precedence, validation, exit statuses, logging | Built |
 | [certificate-authority.md](certificate-authority.md) | Creating, loading, exporting, and trusting the root CA | Built, with leaf issuance planned |

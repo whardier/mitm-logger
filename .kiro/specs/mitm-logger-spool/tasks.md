@@ -310,10 +310,10 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Add `tokio` (`rt`, `sync`, `macros`) and `tracing` to the `mitm-spool` manifest in this task
     - The journal task and its messages (`Manifest`, `Journal`, `DropManifest`, rotate, shutdown) with reply channels; Journal_File naming through `Clock::now` with the "latest plus 1 ns" rule over `read_dir`; creation with `create_new` mode `0o600`; one `write_all` per complete line; rotation at 64 MiB or one hour of `Clock::monotonic` when enabled; SIGHUP rotation; the retry on a new Journal_File and the failed reply; Landing_Manifest files in the Tmp_Area (`create_new` on the first line, one `write_all` per line, no sync, removed by `DropManifest`)
     - Hold the newest Journal_File's `WritableFile` open and append through it, never by path, so an external rename does not redirect the appends
-    - One `close_current(reason)` step with the reasons `Rotation`, `Sighup`, and `Shutdown`: one `write_all` of the const byte string `#closed rotation\n`, `#closed sighup\n`, or `#closed shutdown\n`, then drop the handle; a failed append is logged with the path and cause, not retried, and does not stop the step; the closing line is appended before the replacement is created, rotation calls it before the next Journal_Line, SIGHUP calls it and creates the replacement at once, and `Shutdown` calls it after the last Journal_Line and creates no replacement; an append failure replaces the file under Requirement 9 criterion 11 without a closing line
+    - One `close_current` step that drops the handle of the current Journal_File and writes nothing; a replacement Journal_File is created only after it has returned, rotation calls it before the next Journal_Line, SIGHUP calls it and creates the replacement at once, and `Shutdown` calls it after the last Journal_Line and creates no replacement; an append failure drops the failed file's handle and replaces the file under Requirement 9 criterion 11; the writer appends only to the newest Journal_File it created
     - Never `sync_all` a Journal_File, and append only to files created in this run
-    - Unit tests: the three closing lines are byte exact, the closing line precedes the replacement's `create_new` in the call log, and nothing is written to a file after its closing line
-    - _Requirements: 7.3, 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 9.9, 9.10, 9.11, 9.12, 9.18, 9.19_
+    - Unit tests: the handle of a Journal_File is dropped before the replacement's `create_new` in the call log, and nothing is written to any Journal_File but the newest one the writer created
+    - _Requirements: 7.3, 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 9.9, 9.10, 9.11, 9.12, 9.19_
   - [ ] 8.3 Implement `batch.rs`
     - `OpenBatch`: Batch_Open_Time (raised to the key's previous one), Batch_Identifier, `create_new` of `tmp/batch_<run>_<counter>.tmp` mode `0o600`, Element write through `to_node`, `write_document`, and the `FrameWriter` when compressing, the Element count and the uncompressed byte count, and the triggers in the order of Requirement 4 criterion 6 (batching disabled, record limit, byte limit, closing Record); the age deadline in monotonic time
     - An Element larger than the byte limit is written whole
@@ -333,15 +333,15 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - _Requirements: 1.1, 2.11, 2.12, 2.13, 2.14, 2.15, 2.16, 2.17, 7.4, 7.5, 9.1, 9.13, 10.9_
   - [ ] 8.7 Implement `task.rs` and the public API in `lib.rs`
     - `SpoolHandle` (`append`, `create_spill`, `rotate_journal`, `shutdown`, and `flush_for_test` behind the `test-support` feature), `SpoolWriter::start`, the dispatcher, and one Batch_Key task per key that loops on its channel and `Clock::sleep` until the age deadline and finishes each landing before the next Record
-    - A per-connection key's task ends after its closing Record's Batch lands; shutdown appends pending Records, finalizes every open Batch, lands or fails each, and appends every Journal_Line and then the `#closed shutdown` closing line before the handle's `shutdown` returns
+    - A per-connection key's task ends after its closing Record's Batch lands; shutdown appends pending Records, finalizes every open Batch, lands or fails each, and appends every Journal_Line before the handle's `shutdown` returns
     - `[features] test-support = []` and the self dev-dependency of the design's "Dependency rules"; if `cargo xtask check` rejects the self-edge, make `flush_for_test` a `#[doc(hidden)]` public method and record that in `design.md`
     - A closed channel makes `append` log and drop the Record
-    - _Requirements: 2.8, 2.9, 2.17, 4.1, 4.4, 4.5, 4.7, 7.7, 9.4, 9.16, 9.18_
+    - _Requirements: 2.8, 2.9, 2.17, 4.1, 4.4, 4.5, 4.7, 7.7, 9.4, 9.16_
   - [ ] 8.8 Implement the test harness in `tests/support/`
     - `log_capture.rs`: add `tracing-subscriber.workspace = true` and `mitm-testkit.workspace = true` to the `[dev-dependencies]` of `mitm-spool` here; a fmt subscriber writing to a shared buffer, run with `tracing::subscriber::with_default` around a `current_thread` runtime
     - `workload.rs`: build a `MemFs`, a `FakeClock`, an `IdGenerator`, and a `SpoolConfig`; run a generated list of steps (append Record, create and finish a spill payload, advance the clock, advance wall only, rotate the journal, rename the current Journal_File as an external tool would, remove a Journal_File, shutdown) through `SpoolHandle` and `flush_for_test`; return the tree, the call log, and the log text
     - `crash.rs`: sweep a workload over every call index with `freeze_after` and `crash_image`, restart a `SpoolWriter` on the image, and read every Ready_Area file back through the two readers and the decoder
-    - `journal_reader.rs`: a reference reader of the Consumer contract (skip lines that begin with `#`, ignore a final fragment without LF, classify a Journal_File final when a Journal_File with a later 26-character timestamp prefix exists or it ends with a Journal_Closing_Line), used by the Property 28 and 29 tests
+    - `journal_reader.rs`: a reference reader of the Consumer contract (ignore a final fragment without LF, classify a Journal_File final only when a Journal_File with a later 26-character timestamp prefix exists), used by the Property 29 test
     - _Requirements: 11.1, 11.3, 11.4, 11.9_
 
 - [ ] 9. Checkpoint - the writer builds and passes
@@ -361,11 +361,9 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - _Requirements: 8.1, 8.4, 8.10, 11.5_
   - [ ] 10.4 Write `crates/mitm-spool/tests/examples_journal.rs`
     - `old_journal_removed_externally`: removing an earlier Journal_File does not stop appends to the current one
-    - `closing_line_forms`: rotation by size, rotation by age, SIGHUP with and without rotation enabled, and shutdown give `#closed rotation\n`, `#closed sighup\n`, and `#closed shutdown\n` as the last bytes, and a SIGHUP before any Batch_File lands gives a file holding only `#closed sighup\n`
-    - `closing_append_failure_is_logged_and_skipped`: an injected failure of the closing append is logged, not retried, and the replacement file is still created
-    - `failed_line_append_writes_no_closing_line`: after a failed Journal_Line append that replaces the file under Requirement 9 criterion 11, the failed file has no closing line and the replacement has the line
-    - `newest_without_closing_line_is_not_final`: the reference reader classes the newest file without a closing line as not final, and the same file final once a later run creates its own Journal_File
-    - _Requirements: 9.17, 9.18, 9.19_
+    - `newest_journal_is_never_final`: the reference reader classes the newest file as not final, and the same file final once a rotation, SIGHUP, or a later run creates a newer Journal_File
+    - `no_append_to_older_journal`: after rotation or SIGHUP, no `write_all` goes to the older Journal_File, and its handle was dropped before the new file was created
+    - _Requirements: 9.17, 9.19_
 
 - [ ] 11. Correctness properties of the writer
   - [ ] 11.1 Write the Property 4 test in `crates/mitm-spool/tests/prop_identifiers.rs`
@@ -421,9 +419,9 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - **Property 16: Placement within the age bound**
     - **Validates: Requirements 4.9**
   - [ ] 11.14 Write the Property 17 test in `crates/mitm-spool/tests/prop_shutdown.rs`
-    - For any set of open Batches and pending Records when `shutdown` is called, every Record is appended, every Batch has landed or failed, every landed Batch_File has a Journal_Line, the newest Journal_File ends with `#closed shutdown` after the last Journal_Line, and the Tmp_Area holds no Staging_File of the run
+    - For any set of open Batches and pending Records when `shutdown` is called, every Record is appended, every Batch has landed or failed, every landed Batch_File has a Journal_Line, and the Tmp_Area holds no Staging_File of the run
     - **Property 17: Graceful_Shutdown leaves nothing behind**
-    - **Validates: Requirements 4.5, 7.7, 9.16, 9.18**
+    - **Validates: Requirements 4.5, 7.7, 9.16**
   - [ ] 11.15 Write the Property 20 test in `crates/mitm-spool/tests/prop_yaml.rs`
     - For any Record, write it, then read the Batch_File with `saphyr` and with the strict reader and decode with `support/decode.rs`; each gives back an equal Record; inline payloads decode per their label, file payloads are read from their Payload_File with the stated length, header lists keep order, case, and repeats, the `yaml_special_headers` generator is used alone and mixed with ordinary fields in header fields, Trailers, and interim header lists, non-UTF-8 byte strings and hosts of arbitrary bytes come back exactly, every envelope key has the same name and meaning in every kind, and every payload larger than the Inline_Payload_Limit is a `file` payload holding exactly its bytes with compression on and off; the two readers' trees are equal for every produced Batch_File
     - **Property 20: Records round-trip through their Elements**
@@ -433,9 +431,9 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - **Property 22: Compressed Batch_Files are one bounded zstd frame**
     - **Validates: Requirements 6.1, 6.2, 6.3, 6.5**
   - [ ] 11.17 Write the Property 23 test in `crates/mitm-spool/tests/prop_crash.rs`
-    - For any workload and any call index `n`, `freeze_after(n)` plus a `Process` crash image and a new run on it gives a Ready_Area where every file is a complete Payload_File or a Batch_File that decompresses and parses with no missing or trailing bytes, no Element of a Batch whose rename had not completed exists, every Batch_File whose rename completed is byte for byte as at the rename (or was removed with its Payload_Files by the collection when its Journal_Line was never appended), and for each connection or Session the presence of sequence number n > 0 implies the presence of n − 1; afterward the Tmp_Area holds no Staging_File of the killed run, every Journal_File of the killed run is unchanged with only complete Journal_Lines then at most one complete Journal_Closing_Line except possibly a final partial line, the new run appended nothing to it, the newest Journal_File of the killed run has no closing line unless its closing append completed, and the new Journal_File's name sorts after every earlier one; include the kill between the rename and the Journal_Line append
+    - For any workload and any call index `n`, `freeze_after(n)` plus a `Process` crash image and a new run on it gives a Ready_Area where every file is a complete Payload_File or a Batch_File that decompresses and parses with no missing or trailing bytes, no Element of a Batch whose rename had not completed exists, every Batch_File whose rename completed is byte for byte as at the rename (or was removed with its Payload_Files by the collection when its Journal_Line was never appended), and for each connection or Session the presence of sequence number n > 0 implies the presence of n − 1; afterward the Tmp_Area holds no Staging_File of the killed run, every Journal_File of the killed run is unchanged with only complete Journal_Lines except possibly a final partial line in the newest, the new run appended nothing to it, and the new Journal_File's name sorts after every earlier one; include the kill between the rename and the Journal_Line append
     - **Property 23: An abrupt kill at any call leaves a valid Ready_Area**
-    - **Validates: Requirements 2.14, 7.4, 8.8, 9.3, 9.13, 9.14, 9.18, 10.1, 10.2, 10.3, 10.4, 10.9, 11.3, 11.7**
+    - **Validates: Requirements 2.14, 7.4, 8.8, 9.3, 9.13, 9.14, 10.1, 10.2, 10.3, 10.4, 10.9, 11.3, 11.7**
   - [ ] 11.18 Write the Property 24 test in `crates/mitm-spool/tests/prop_crash.rs`
     - For any workload and any call index `n`, a `PowerLoss` crash image after `n` calls holds only complete Batch_Files and Payload_Files in the Ready_Area and every Payload_File that a present Batch_File references; restarting on it performs only the collection and the sweep and lists no Ready_Area directory
     - **Property 24: A power loss at any call leaves complete files**
@@ -445,24 +443,20 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - **Property 25: Startup collection deletes only what manifests name**
     - **Validates: Requirements 2.14, 7.4, 7.5, 9.13**
   - [ ] 11.20 Write the Property 26 test in `crates/mitm-spool/tests/prop_journal.rs`
-    - For any workload with injected journal append failures, every Journal_Line names a Batch_File that was in the Ready_Area when the line was appended, after its rename and directory flush, in the order the renames completed, each as one `write_all` of the complete line from the journal task only; a file in the Ready_Area at the end of a graceful run has exactly one Journal_Line; when an append and its retry on a new Journal_File both fail, the Batch_File and its Payload_Files are gone from the Ready_Area; no `sync_all` is issued on a Journal_File and Journal_Files hold nothing but Journal_Lines and, as the last line, at most one Journal_Closing_Line (every line that begins with `#` is a closing line and every other line begins with `ready/`)
+    - For any workload with injected journal append failures, every Journal_Line names a Batch_File that was in the Ready_Area when the line was appended, after its rename and directory flush, in the order the renames completed, each as one `write_all` of the complete line from the journal task only; a file in the Ready_Area at the end of a graceful run has exactly one Journal_Line; when an append and its retry on a new Journal_File both fail, the Batch_File and its Payload_Files are gone from the Ready_Area; no `sync_all` is issued on a Journal_File and Journal_Files hold nothing but Journal_Lines, each beginning with `ready/`
     - **Property 26: The journal lists exactly the landed Batch_Files**
-    - **Validates: Requirements 9.4, 9.5, 9.6, 9.10, 9.11, 9.18**
+    - **Validates: Requirements 9.4, 9.5, 9.6, 9.10, 9.11**
   - [ ] 11.21 Write the Property 27 test in `crates/mitm-spool/tests/prop_journal.rs`
-    - For any set of existing Journal_File names, any clock reading (including one earlier than existing names), and any sequence of rotations and SIGHUP requests, each new Journal_File's name is the 26-character timestamp, `_`, the pid, and `.log`, and sorts byte-wise after every name that existed when it was created; the writer appends only to files it created and leaves every earlier file unchanged except for its closing line
+    - For any set of existing Journal_File names, any clock reading (including one earlier than existing names), and any sequence of rotations and SIGHUP requests, each new Journal_File's name is the 26-character timestamp, `_`, the pid, and `.log`, and sorts byte-wise after every name that existed when it was created; the writer appends only to files it created, only to the newest of them, and leaves every earlier file unchanged
     - **Property 27: Journal_File names sort in creation order**
     - **Validates: Requirements 9.1, 9.2, 9.3, 9.7, 9.9**
   - [ ]* 11.22 Smoke-test the writer on a multi-thread runtime in `crates/mitm-spool/tests/examples_runtime.rs`
     - Run one mixed workload under `#[tokio::test(flavor = "multi_thread")]` with `MemFs` and `FakeClock` and check the same tree invariants as the example tests; the design's properties use `current_thread`
     - _Requirements: 4.1, 4.7_
-  - [ ] 11.23 Write the Property 28 test in `crates/mitm-spool/tests/prop_journal.rs`
-    - For any workload with built-in rotation enabled or disabled, any sequence of SIGHUP requests, a shutdown or none, and a failure injected at each `(Op, nth)` pair on a Journal_File, every Journal_Closing_Line is exactly `#closed rotation`, `#closed sighup`, or `#closed shutdown` plus LF with the reason of the event that closed the file and is the last bytes of its file; in the call log the closing `write_all` precedes the `create_new` of the next Journal_File and no `write_all` to a file follows its closing line or the creation of a later Journal_File; every file closed by rotation or SIGHUP ends with its closing line unless its closing append was failed by injection or it was replaced after a failed Journal_Line append; after a Graceful_Shutdown the newest file ends with `#closed shutdown` after the last Journal_Line and no file is created after it; a kill sweep at every call index leaves a complete closing line only when its append completed, and a failed closing append leaves the Batch_File renames and Journal_Lines of the run unchanged
-    - **Property 28: A closed Journal_File ends with its closing line and is never appended to again**
-    - **Validates: Requirements 9.7, 9.9, 9.10, 9.11, 9.16, 9.18, 9.19, 11.9**
-  - [ ] 11.24 Write the Property 29 test in `crates/mitm-spool/tests/prop_journal.rs`
-    - For any workload that renames the current Journal_File through the Port at an arbitrary point and sends SIGHUP after an arbitrary number of Journal_Lines, with the reference reader of `support/journal_reader.rs` evaluated after every call: a file classed final receives no later `write_all`; between the rename and SIGHUP the renamed file is not final and keeps receiving every Journal_Line in order; after SIGHUP the renamed file ends with `#closed sighup`, the new file has a later timestamp, and the reader returns from the two files exactly the Journal_Lines the run appended, each once, in order, skipping lines that begin with `#`; removing the renamed file before SIGHUP still lets SIGHUP create the new file and later Journal_Lines reach it
+  - [ ] 11.23 Write the Property 29 test in `crates/mitm-spool/tests/prop_journal.rs`
+    - For any workload with built-in rotation enabled or disabled, any sequence of SIGHUP requests, a shutdown or none, an arbitrary rename of the current Journal_File through the Port, and a failure injected at each `(Op, nth)` pair on a Journal_File, with the reference reader of `support/journal_reader.rs` evaluated after every call: a file classed final (a later timestamp prefix exists) receives no later `write_all`; the handle of a file is dropped before the `create_new` of the next one and no `write_all` goes to any file but the newest created; the newest file is never classed final; between the rename and SIGHUP the renamed file is not final and keeps receiving every Journal_Line in order; after SIGHUP the new file has a later timestamp and the reader returns from the two files exactly the Journal_Lines the run appended, each once, in order; removing the renamed file before SIGHUP still lets SIGHUP create the new file and later Journal_Lines reach it
     - **Property 29: The finality rule never calls a file final while the writer can append to it**
-    - **Validates: Requirements 9.9, 9.17, 9.18, 9.19, 11.9**
+    - **Validates: Requirements 9.7, 9.9, 9.11, 9.16, 9.17, 9.19, 11.9**
 
 - [ ] 12. Checkpoint - the spool crates are complete
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`, and confirm the CI run builds `zstd-sys` on all four runners (Linux x86_64, Linux aarch64, macOS x86_64, macOS aarch64) when the branch is pushed
@@ -482,19 +476,19 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Read 16 bytes from `/dev/urandom` with `std::fs` in the binary for the `RunId`, create the `IdGenerator`, and call `SpoolWriter::start` with `RealFileSystem`, `SystemClock`, the config, and `std::process::id()` after the CA load and before any listener; a `StartupError` is logged and exits with status 1; no spool path means no writer and no file access
     - Register a `Shutdown` hook that calls `SpoolHandle::shutdown`, and remove the `#[expect(dead_code)]` attribute of `shutdown.rs` that this use fulfils
     - Handle SIGHUP with `tokio::signal::unix` outside the shutdown signals and call `rotate_journal`, without starting a shutdown
-    - README step: describe `run` with a Spool path (journal file, directories, SIGHUP and the `#closed sighup` line, shutdown and the `#closed shutdown` line), and run it to confirm the files, the closing lines, and the exit status
-    - _Requirements: 2.11, 2.17, 4.5, 9.1, 9.9, 9.16, 9.18_
+    - README step: describe `run` with a Spool path (journal file, directories, SIGHUP and the newer Journal_File that acknowledges it, shutdown), and run it to confirm the files and the exit status
+    - _Requirements: 2.11, 2.17, 4.5, 9.1, 9.9, 9.16_
   - [ ] 13.3 Write `crates/mitm-logger/tests/spool_settings.rs`
     - Run the binary with each invalid spool setting from a flag and from the Config_File (exit 2, the message names the setting and the value, no CA load, no file created), with an unusable Spool path (a file in its place: exit 1, path and cause in the message), and with a relative Spool path (exit 2)
     - _Requirements: 4.12, 4.15, 2.13_
   - [ ] 13.4 Write `crates/mitm-logger/tests/spool_run.rs`
-    - Start `run` with a Spool path, check the directories, the lock, and the first Journal_File with a name that sorts and ends in `_<pid>.log`, send SIGHUP and check a second Journal_File and that the first ends with `#closed sighup\n`, send SIGTERM, and check that the second ends with `#closed shutdown\n`, an empty Tmp_Area, and exit 0; start a second process on the same Spool and check it exits non-zero without creating anything
-    - _Requirements: 2.15, 7.7, 9.1, 9.9, 9.16, 9.18, 11.10_
+    - Start `run` with a Spool path, check the directories, the lock, and the first Journal_File with a name that sorts and ends in `_<pid>.log`, rename the first Journal_File and check that later Journal_Lines still reach it, send SIGHUP and check a second Journal_File with a later timestamp and that the first receives nothing more, send SIGTERM and check an empty Tmp_Area and exit 0; start a second process on the same Spool and check it exits non-zero without creating anything
+    - _Requirements: 2.15, 7.7, 9.1, 9.9, 9.16, 11.10_
   - [ ] 13.5 Write `crates/mitm-logger/tests/spool_crash.rs`
     - The test binary re-executes itself as a child with an environment variable that selects a kill point (before and after the Payload_File rename, before and after the Batch_File rename, and between the rename and the Journal_Line append); the child runs the Spool_Writer on `RealFileSystem` in a `tempfile` directory through a wrapper `FileSystem` that prints a kill-point marker and blocks on the selected call; the parent reads the marker and kills the child with `Child::kill` (SIGKILL)
-    - The parent then starts a new Spool_Writer on the directory and checks Requirement 10 criteria 1 to 4, that the Batch_File and its Payload_Files are gone after `kill_between_rename_and_journal_line`, that the earlier Journal_File is byte for byte unchanged, and that the new Journal_File name sorts after it; add `kill_leaves_no_closing_line`, which kills the child with the Journal_File open and checks that the newest Journal_File of the killed run has no Journal_Closing_Line and that the next run's Journal_File sorts after it
+    - The parent then starts a new Spool_Writer on the directory and checks Requirement 10 criteria 1 to 4, that the Batch_File and its Payload_Files are gone after `kill_between_rename_and_journal_line`, that the earlier Journal_File is byte for byte unchanged, and that the new Journal_File name sorts after it; add `next_run_journal_sorts_after_killed_run`, which kills the child with the Journal_File open and checks that the next run creates a Journal_File that sorts after the newest Journal_File of the killed run
     - The wrapper `FileSystem` forwards every method and associated type to `RealFileSystem`
-    - _Requirements: 10.1, 10.2, 10.3, 10.4, 11.3, 11.7, 11.10, 9.13, 9.18_
+    - _Requirements: 10.1, 10.2, 10.3, 10.4, 11.3, 11.7, 11.10, 9.13_
 
 - [ ] 14. Checkpoint - the binary and the process tests
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`
@@ -502,8 +496,8 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
 
 - [ ] 15. Steering review, README, design sync, and spec status
   - [ ] 15.1 Review `.kiro/steering/project/spool-format.md` against the code
-    - Check the layout, the names, the identifier forms, the Journal_File format and the Consumer reading rules (closing line, finality, rename race) against `journal.rs`, the Element rules, the schema version rule, and the reference Elements against `layout.rs`, `element.rs`, and the fixture; fix what differs, bump the document version when a rule changes, and confirm `reference_elements.rs` still passes
-    - _Requirements: 5.15, 9.18, 9.19_
+    - Check the layout, the names, the identifier forms, the Journal_File format and the Consumer reading rules (finality, rename race) against `journal.rs`, the Element rules, the schema version rule, and the reference Elements against `layout.rs`, `element.rs`, and the fixture; fix what differs, bump the document version when a rule changes, and confirm `reference_elements.rs` still passes
+    - _Requirements: 5.15, 9.19_
   - [ ] 15.2 Review and update the practice steering
     - `.kiro/steering/practices/code-quality/testing-with-port-doubles.md`: the crash-image technique (`freeze_after`, `crash_image` for process kill and power loss), call-latency hooks with `on_call`, the self-re-executing real-kill test, and the independent-reader technique
     - `.kiro/steering/practices/code-quality/hexagonal-ports-and-adapters.md`: long-running Domain_Core tasks use `tokio::spawn` and `Clock::sleep`, never `tokio::time`; the new Port methods
@@ -511,7 +505,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - _Requirements: 11.1, 11.3, 11.4_
   - [ ] 15.3 Review the project steering
     - `.kiro/steering/project/crate-map.md`: the `mitm-ports` row lists `target.rs`, the `mitm-record` and `mitm-spool` roles and dependencies match the manifests, and `xtask`'s `RECORD_ALLOWED_DEPS` equals the text
-    - `.kiro/steering/project/glossary.md`: check that Journal_File, Journal_Line, and Journal_Closing_Line match `journal.rs`; change it again only if a term was added or its meaning changed
+    - `.kiro/steering/project/glossary.md`: check that Journal_File and Journal_Line match `journal.rs`; change it again only if a term was added or its meaning changed
     - `.kiro/steering/project/ca-and-configuration.md`: the nine settings rows match `config.rs`, and the exit statuses table needs no new row
     - `.kiro/steering/project/relay-and-tap-contract.md`: check it still matches where `NormalizedHost` lives
     - _Requirements: 1.5, 1.8_
@@ -528,9 +522,9 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - Change the status blocks under `docs/` that name the spool spec to the same state in the same change, as `docs-upkeep.md` requires
     - _Requirements: 11.8_
   - [ ] 15.7 Update the concept documents under `docs/`
-    - Move each section of `docs/spooling.md`, `docs/record-format.md`, `docs/configuration.md`, `docs/architecture.md`, and `docs/README.md` that this spec builds from Designed, not built to Built, rewrite it from the code, and keep the "How a Consumer knows a journal is final" section of `docs/spooling.md` equal to `journal.rs` (the closing line forms, the finality rule, the rename race guidance, the example journal)
-    - Run each example command that was added or changed in a scratch directory under `tmp/<slug>/`, including a `run` with a Spool path that receives SIGHUP and SIGTERM, and confirm that the journals end with `#closed sighup` and `#closed shutdown`; keep the status blocks equal to Current State of `spec-execution.md`, as `docs-upkeep.md` requires
-    - _Requirements: 9.18, 9.19_
+    - Move each section of `docs/spooling.md`, `docs/record-format.md`, `docs/configuration.md`, `docs/architecture.md`, and `docs/README.md` that this spec builds from Designed, not built to Built, rewrite it from the code, and keep the "How a Consumer knows a journal is final" section of `docs/spooling.md` equal to `journal.rs` (the finality rule, the rename race guidance, the logrotate example, the example journal)
+    - Run each example command that was added or changed in a scratch directory under `tmp/<slug>/`, including a `run` with a Spool path that receives SIGHUP and SIGTERM, and confirm that SIGHUP creates a newer Journal_File; run the logrotate example of `docs/spooling.md` against the built binary and drop its "not tested" note only when it works; keep the status blocks equal to Current State of `spec-execution.md`, as `docs-upkeep.md` requires
+    - _Requirements: 9.19_
 
 - [ ] 16. Final checkpoint - spec complete
   - Run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask check`, and confirm a passing CI run on all four runners
@@ -540,7 +534,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
 ## Notes
 
 - Tasks within one wave of the dependency graph below do not depend on each other. Execute waves in order.
-- Tasks that write to the same file sit in different waves: `mitm-ports/src/lib.rs` (1.1, 2.1), `mem_fs.rs` (2.3, 2.4), `tests/prop_layout.rs` (5.4, 5.5), `tests/prop_identifiers.rs` (5.6, 11.1), `tests/prop_staging.rs` (11.3, 11.4), `tests/prop_failures.rs` (11.5, 11.6), `tests/prop_time_buckets.rs` (11.7, 11.8), `tests/prop_batching.rs` (11.9 to 11.13), `tests/prop_yaml.rs` (6.6, 11.15), `tests/prop_crash.rs` (11.17, 11.18), `tests/prop_journal.rs` (11.20, 11.21, 11.23, 11.24), and the `mitm-logger` files `config.rs`, `cli.rs`, `commands.rs`, `shutdown.rs`, and `main.rs` (13.1, 13.2).
+- Tasks that write to the same file sit in different waves: `mitm-ports/src/lib.rs` (1.1, 2.1), `mem_fs.rs` (2.3, 2.4), `tests/prop_layout.rs` (5.4, 5.5), `tests/prop_identifiers.rs` (5.6, 11.1), `tests/prop_staging.rs` (11.3, 11.4), `tests/prop_failures.rs` (11.5, 11.6), `tests/prop_time_buckets.rs` (11.7, 11.8), `tests/prop_batching.rs` (11.9 to 11.13), `tests/prop_yaml.rs` (6.6, 11.15), `tests/prop_crash.rs` (11.17, 11.18), `tests/prop_journal.rs` (11.20, 11.21, 11.23), and the `mitm-logger` files `config.rs`, `cli.rs`, `commands.rs`, `shutdown.rs`, and `main.rs` (13.1, 13.2).
 - Checkpoints 4, 7, 9, 12, 14, and 16 are leaf tasks that run the CI command set. They never edit code except to fix a failure they report.
 - Tasks marked with `*` are optional tests beyond the design. Every property, example, strict-reader, escape-table, reference-Element, adapter, double, binary, and real-kill task is required.
 - Foundation amendments: the foundation `tasks.md` gains A6 (Port additions and host types, executed by tasks 1 and 2), A7 (the `mitm-record` dependency and the `xtask` change, executed by task 3.1), and A8 (spool settings and SIGHUP, executed by tasks 13.1 and 13.2) as new unchecked tasks. They are checked at checkpoint 4 and task 15.6, and no checked foundation task is edited.
@@ -578,8 +572,8 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     { "id": 21, "tasks": ["9"] },
     { "id": 22, "tasks": ["10.1", "10.2", "10.3", "10.4", "11.1", "11.2", "11.3", "11.5", "11.7", "11.9", "11.14", "11.15", "11.16", "11.17", "11.19", "11.20"] },
     { "id": 23, "tasks": ["11.4", "11.6", "11.8", "11.10", "11.18", "11.21", "11.22"] },
-    { "id": 24, "tasks": ["11.11", "11.23"] },
-    { "id": 25, "tasks": ["11.12", "11.24"] },
+    { "id": 24, "tasks": ["11.11"] },
+    { "id": 25, "tasks": ["11.12", "11.23"] },
     { "id": 26, "tasks": ["11.13"] },
     { "id": 27, "tasks": ["12"] },
     { "id": 28, "tasks": ["13.1"] },

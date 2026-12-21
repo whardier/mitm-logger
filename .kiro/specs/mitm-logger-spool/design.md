@@ -28,7 +28,7 @@ No socket is involved. This spec is built and tested with synthetic Records on `
 | Non-recursive directory creation | A new Port method `create_dir` (one level, fails with `NotFound` when the parent is missing and with `AlreadyExists` when the path exists). | Requirement 2 criterion 11 forbids creating directories above the Spool path, and Requirement 10 criterion 6 needs to know exactly which directories a landing created. `create_dir_all` gives neither. |
 | Flush on macOS | `RealFile::sync_all` and `sync_dir` keep using `std`'s `sync_all`, which issues `fcntl(F_FULLFSYNC)` on Apple targets (rust-lang/rust#55920). | Requirement 10 criterion 5 asks for a full sync where a plain flush does not reach the device. `std` already does it. |
 | Sealing | No separate sealing check. The 1-second reselection rule of Requirement 3 criterion 4, plus the 4-second call bound in Requirement 3 criterion 5's condition, keep every call within 5 seconds of its bucket's end. | See "Time_Buckets and sealing". The proof is short and a property test checks it. |
-| Journal finality | The journal task holds the one open handle of the newest Journal_File and never reopens a file by path. Before it creates a replacement it appends one Journal_Closing_Line (`#closed rotation`, `#closed sighup`, or `#closed shutdown`, plus LF). A Consumer treats a Journal_File as final when a Journal_File with a later 26-character timestamp exists, or the file ends with a Journal_Closing_Line. | Requirement 9 criteria 18 and 19. Holding the handle means a file that an external tool renamed keeps receiving lines until SIGHUP, so a rename alone never means final. Writing the closing line before creating the replacement means that a later-named file implies the earlier file is finished, and that a file can be final by either signal. |
+| Journal finality | The journal task holds the one open handle of the newest Journal_File and never reopens a file by path. It appends only to the newest Journal_File it created, and it creates a replacement only after it has dropped the handle of the old file. A Consumer treats a Journal_File as final exactly when a Journal_File with a later 26-character timestamp exists, and never treats the newest as final. | Requirement 9 criterion 19. Holding the handle means a file that an external tool renamed keeps receiving lines until SIGHUP, so a rename alone never means final. Closing the old handle before creating the replacement means that a later-named file proves the writer has handled the rotation or SIGHUP and will not append to the older file again. |
 | Landing_Manifest as the record of moves | Every path that a Batch moves into the Ready_Area (Payload_Files and the Batch_File) is appended to the Batch's Landing_Manifest before its rename. Failure cleanup and startup collection both read this list. | Requirements 8 criterion 7, 9 criteria 11 to 13. One list serves all three. |
 
 ### Assumptions
@@ -319,8 +319,8 @@ impl SpoolHandle {
     pub fn append(&self, record: Record);
     /// Create a Spill_File in the Tmp_Area (mode 0600) for one payload.
     pub async fn create_spill(&self) -> io::Result<SpillFile>;
-    pub fn rotate_journal(&self);                      // SIGHUP, Requirement 9.9, 9.18 (reason sighup)
-    pub async fn shutdown(self);                       // Requirement 4.5, 9.16, 9.18 (reason shutdown)
+    pub fn rotate_journal(&self);                      // SIGHUP, Requirement 9.9
+    pub async fn shutdown(self);                       // Requirement 4.5, 9.16
 }
 
 pub struct SpillFile { /* id, path, WritableFile */ }
@@ -360,7 +360,7 @@ Spill_Files whose Record never arrives, or whose Batch fails before moving them,
   check_<run>.tmp                                    startup check file
 <spool>/ready/<host-dir>/<kind>/<YYYYMMDD>/<HH>/<MM>/<batch-id>.yaml[.zst]
 <spool>/ready/<host-dir>/payload/<record-id>_<tag>.bin
-<spool>/journal/<YYYYMMDDTHHMMSS.NNNNNNNNNZ>_<pid>.log   Journal_Lines, then at most one Journal_Closing_Line
+<spool>/journal/<YYYYMMDDTHHMMSS.NNNNNNNNNZ>_<pid>.log   Journal_Lines
 ```
 
 `<run>` is the 32-hex run id and `<counter>` a 16-hex value from the run's `IdGenerator`, so every Staging_File name contains the run id (Requirement 7 criterion 3) and is unique. A Staging_File name matches `^(batch|spill|manifest)_[0-9a-f]{32}_[0-9a-f]{16}\.tmp$` or `^check_[0-9a-f]{32}\.tmp$`. The startup sweep deletes only names that match (Requirement 2 criterion 14).
@@ -454,12 +454,12 @@ Property 11 checks this with `FakeClock` and a `MemFs::on_call` hook that adds u
 
 - **Creation** (Requirement 9 criteria 1 and 2): read `Clock::now` and render it. `read_dir` the Journal_Directory. If any name starts with a timestamp not earlier than the candidate, use the latest such timestamp plus 1 ns. `create_new` `<ts>_<pid>.log` with mode `0o600`. At startup a failure is `StartupError::Journal`.
 - **Append**: one `write_all` of the complete line (Requirement 9 criterion 4). No `sync_all`, ever (Requirement 9 criterion 10). The task keeps its `WritableFile` open for the life of the file and appends through that handle, never by path, so an external rename of the file does not redirect or stop the appends.
-- **Close** (Requirement 9 criteria 18 and 19): every closing path calls one `close_current(reason)` step. It does one `write_all` of the Journal_Closing_Line for the reason (`#closed rotation\n`, `#closed sighup\n`, or `#closed shutdown\n`), then drops the handle, so nothing is appended afterwards. A failed `write_all` is logged with the path and the cause, is not retried, and the step still drops the handle and returns, so the replacement or the shutdown goes on without delay. The line is a `const` byte string per reason, so there is no formatting that could fail.
-- **Rotation**, when enabled (Requirement 9 criterion 7): before appending a line, if the current file holds at least one line and either holds at least 64 MiB or was created at least one hour ago (monotonic), run `close_current(rotation)`, then create the new file, then append the line there. The old file is left as it is apart from its closing line.
-- **SIGHUP** (Requirement 9 criterion 9): run `close_current(sighup)`, then create the new file at once, whether or not rotation is enabled and whether or not the current file still has its name or exists. A file that an external tool removed takes its closing line into the removed inode, which is harmless. If the creation fails, the task has no current file, logs the path and the cause, and tries again before the next Journal_Line, which is handled as an append failure (below) if that also fails.
-- **Shutdown** (Requirement 9 criteria 16 and 18): after the last Journal_Line of the exiting process has been appended, run `close_current(shutdown)` and create no replacement. Then the journal task ends. The `shutdown` of `SpoolHandle` returns after this step, so a Graceful_Shutdown leaves the newest Journal_File ending with `#closed shutdown`.
-- **Order of a replacement**: the closing line is appended first and the replacement is created second, always. A Consumer that sees a later-named Journal_File can therefore rely on the earlier file being finished (it has its closing line, or its closing append failed and was logged, or it was replaced after a failed append), and a kill between the two steps leaves the old file ending with its closing line and no replacement, which the closing line already marks final.
-- **Append failure** (Requirement 9 criterion 11): create a new Journal_File and append the line there. No Journal_Closing_Line is written to the file that failed, because a failed append may have left a partial line and the file must not be appended to again; the replacement file's later timestamp makes it final. If the replacement or its append also fails, log the path and the cause and reply "failed" to the Batch_Key task, which deletes the Batch's files.
+- **Close** (Requirement 9 criterion 19): every closing path calls one `close_current` step, which drops the handle so that nothing is appended to that file afterwards. A replacement is created only after this step has returned, so a Journal_File with a later timestamp proves that the older file's handle is closed. Nothing is written at close.
+- **Rotation**, when enabled (Requirement 9 criterion 7): before appending a line, if the current file holds at least one line and either holds at least 64 MiB or was created at least one hour ago (monotonic), run `close_current`, then create the new file, then append the line there. The old file is left as it is.
+- **SIGHUP** (Requirement 9 criterion 9): run `close_current`, then create the new file at once, whether or not rotation is enabled and whether or not the current file still has its name or exists. If the creation fails, the task has no current file, logs the path and the cause, and tries again before the next Journal_Line, which is handled as an append failure (below) if that also fails.
+- **Shutdown** (Requirement 9 criterion 16): after the last Journal_Line of the exiting process has been appended, run `close_current` and create no replacement. Then the journal task ends. The `shutdown` of `SpoolHandle` returns after this step.
+- **Order of a replacement**: the old handle is dropped first and the replacement is created second, always. A Consumer that sees a later-named Journal_File can therefore rely on the writer having closed the earlier file, and a kill between the two steps leaves the old file closed and no replacement, so the old file is still the newest and is not assumed final.
+- **Append failure** (Requirement 9 criterion 11): create a new Journal_File and append the line there, after dropping the handle of the failed file, which may hold a partial line and is never appended to again; the replacement file's later timestamp makes it final. If the replacement or its append also fails, log the path and the cause and reply "failed" to the Batch_Key task, which deletes the Batch's files.
 - **Landing_Manifest**: on a Batch's first manifest line, `create_new` `tmp/manifest_<run>_<counter>.tmp` (0600). Each line is one `write_all` of a path relative to the Spool path, plus LF. No sync: Requirement 9 criterion 15 accepts that a power loss loses recent manifest lines. `DropManifest` removes the file.
 - The task appends only to files it created in this run (Requirement 9 criterion 3).
 
@@ -537,36 +537,31 @@ The two booleans that default to `true` take an explicit value (`--batching fals
 
 ### Journal_File format
 
-A Journal_File is a sequence of LF-terminated lines of two kinds, and nothing else.
+A Journal_File is a sequence of LF-terminated Journal_Lines, and nothing else.
 
 ```text
-journal-file     = *journal-line [ closing-line ]
+journal-file     = *journal-line
 journal-line     = "ready/" path-without-LF LF            ; one Batch_File, relative to the Spool path
-closing-line     = "#closed " reason LF                   ; at most one, always the last bytes
-reason           = "rotation" / "sighup" / "shutdown"
 ```
 
-- Every Journal_Line begins with `ready/`, because every Batch_File is in the Ready_Area. No path begins with `#`, so a Consumer can tell the two kinds apart from the first byte.
-- `reason` is `rotation` when built-in rotation closed the file, `sighup` when SIGHUP did, and `shutdown` when a Graceful_Shutdown did. These three are the whole set for schema purposes. A later spec that adds a reason adds it here, and a Consumer treats an unknown reason after `#closed ` as a closing line, because it begins with `#`.
-- The newest Journal_File of a run that is still going, and any Journal_File of a run that was killed, has no closing line. A file that holds only a closing line (SIGHUP with no Batch_File landed) is valid.
-- A kill during the closing append can leave bytes such as `#clo` with no LF. They are trailing bytes without an LF, which Requirement 9 criterion 14 already tells a Consumer to ignore, and only the newest file can have them.
+- Every Journal_Line begins with `ready/`, because every Batch_File is in the Ready_Area.
+- The newest Journal_File is never assumed final, whether its run is still going or was killed. A kill can leave bytes at its end that no LF follows. They are not a Journal_Line, which Requirement 9 criterion 14 tells a Consumer to ignore, and only the newest file can have them.
 
-Example, a file closed by built-in rotation:
+Example, a file of two Journal_Lines:
 
 ```text
 ready/api.example.com/http/20260101/12/00/20260101T120012.482913706Z_0123456789abcdef0123456789abcdef-0000000000000003.yaml
 ready/api.example.com/http/20260101/12/01/20260101T120107.101010101Z_0123456789abcdef0123456789abcdef-0000000000000004.yaml
-#closed rotation
 ```
 
 ### Consumer contract for Journal_Files
 
-This is the contract Requirement 9 criteria 18 and 19 give a Consumer, and `spool-format.md` repeats it with examples.
+This is the contract Requirement 9 criterion 19 gives a Consumer, and `spool-format.md` repeats it with examples.
 
-1. Read a Journal_File line by line. Ignore trailing bytes that no LF follows. Skip a line that begins with `#`. Treat every other line as a Journal_Line.
-2. A Journal_File is **final** when the Journal_Directory holds a Journal_File with a later 26-character timestamp (compare the timestamp prefix of the names, not the whole names, so a name an external tool changed still compares correctly), or when the file ends with a Journal_Closing_Line. The Spool_Writer appends nothing to a final file, so a Consumer or an external tool may read it to its end once, compress it, move it, or delete it.
-3. The newest Journal_File without a closing line is **not final**. It is either being appended to by a running process or left by a process that died, and a Consumer cannot tell which until a later run creates a newer file. `#closed shutdown` at the end of the newest file is how a Consumer tells a stopped run from an idle one.
-4. A rename never makes a file final. An external tool that renames the current file and then signals SIGHUP (logrotate's `postrotate`) races with the writer, which keeps appending through its open handle to the renamed file until the journal task handles SIGHUP. The signal that matters is the closing line or the newer file. A tool should compress or move only files that are final, for example by running its compression step on the next cycle (logrotate's `delaycompress`) or by checking for the closing line first.
+1. Read a Journal_File line by line. Ignore trailing bytes that no LF follows. Treat every line as a Journal_Line.
+2. A Journal_File is **final** exactly when the Journal_Directory holds a Journal_File with a later 26-character timestamp (compare the timestamp prefix of the names, not the whole names, so a name an external tool changed still compares correctly). The Spool_Writer appends only to the newest Journal_File it created and creates a newer one only after closing the older one, so it appends nothing to a final file, and a Consumer or an external tool may read it to its end once, compress it, move it, or delete it.
+3. The newest Journal_File is **not final**, and a Consumer never assumes it is. It is either being appended to by a running process, idle, or left by a process that died, and a Consumer cannot tell which and does not need to: it reads the lines it has not read, and waits for a newer file before it treats the file as done.
+4. A rename never makes a file final. An external tool that renames the current file and then signals SIGHUP (logrotate's `postrotate`) races with the writer, which keeps appending through its open handle to the renamed file until the journal task handles SIGHUP. The existence of a newer Journal_File is the acknowledgement that SIGHUP or rotation was handled and the old handle closed. A tool should compress, move, or delete only a file that is final, by waiting after the SIGHUP until a newer Journal_File exists, or by running its compression step on the next cycle (logrotate's `delaycompress`). `copytruncate` is not supported, because the writer would keep its offset and append past the truncation.
 5. A Consumer remembers its read position per file name. When the name it follows has changed because a tool renamed the file, it finds the file again by the timestamp prefix and the pid in the name.
 
 ### Element schema, version 1
@@ -954,7 +949,7 @@ The `prework` tool holds the analysis of every criterion. Criteria that the anal
 - Requirement 3 criteria 1 to 4 are branches of one selection rule (Property 10). Criteria 5 and 6 are its consequence under latency (Property 11).
 - The finalize triggers of Requirement 4 interact, so one property generates them together (Property 13).
 - Requirement 10 criteria 1 to 4 are checked at every kill point in one sweep (Property 23), and criterion 8 at every power-loss point (Property 24).
-- The closing line and finality of Requirement 9 criteria 18 and 19 are two properties. Property 28 checks the form, the position, and the ordering of the Journal_Closing_Line and that nothing is appended after it or after the replacement exists, over rotation, SIGHUP, shutdown, failures, and kills. Property 29 checks the Consumer rule against a rename by an external tool, the race that the rule exists for.
+- The finality rule of Requirement 9 criterion 19 is Property 29. Property 28 is withdrawn with Requirement 9 criterion 18, and its number is not reused. Property 29 checks the Consumer rule against a rename by an external tool, the race that the rule exists for.
 
 ### Property 1: Ready_Area paths have the defined shape
 
@@ -1054,9 +1049,9 @@ The `prework` tool holds the analysis of every criterion. Criteria that the anal
 
 ### Property 17: Graceful_Shutdown leaves nothing behind
 
-*For any* set of open Batches and pending Records when `shutdown` is called, every Record is appended, every Batch has landed or failed, every landed Batch_File has a Journal_Line, the newest Journal_File ends with `#closed shutdown` after the last Journal_Line, and the Tmp_Area holds no Staging_File of the run.
+*For any* set of open Batches and pending Records when `shutdown` is called, every Record is appended, every Batch has landed or failed, every landed Batch_File has a Journal_Line, and the Tmp_Area holds no Staging_File of the run.
 
-**Validates: Requirements 4.5, 7.7, 9.16, 9.18**
+**Validates: Requirements 4.5, 7.7, 9.16**
 
 ### Property 18: Invalid settings are rejected
 
@@ -1095,9 +1090,9 @@ The YAML 1.1 and YAML 1.2 equivalence check is removed, because YAML 1.1 compati
 - every Batch_File whose rename completed is byte for byte as it was at the rename, unless its Journal_Line was not appended, in which case the collection removed it together with its Payload_Files;
 - for each connection or Session, the presence of sequence number n > 0 implies the presence of n − 1.
 
-After startup, the Tmp_Area holds no Staging_File of the killed run, every Journal_File of the killed run is unchanged and contains only complete Journal_Lines, then at most one complete Journal_Closing_Line, except for a final partial line in the newest, and the new run appended nothing to it. The new Journal_File's name sorts after every earlier one. The newest Journal_File of the killed run has no Journal_Closing_Line unless the kill came after its closing append completed.
+After startup, the Tmp_Area holds no Staging_File of the killed run, every Journal_File of the killed run is unchanged and contains only complete Journal_Lines except for a final partial line in the newest, and the new run appended nothing to it. The new Journal_File's name sorts after every earlier one.
 
-**Validates: Requirements 2.14, 7.4, 8.8, 9.3, 9.13, 9.14, 9.18, 10.1, 10.2, 10.3, 10.4, 10.9, 11.3, 11.7**
+**Validates: Requirements 2.14, 7.4, 8.8, 9.3, 9.13, 9.14, 10.1, 10.2, 10.3, 10.4, 10.9, 11.3, 11.7**
 
 ### Property 24: A power loss at any call leaves complete files
 
@@ -1113,39 +1108,32 @@ After startup, the Tmp_Area holds no Staging_File of the killed run, every Journ
 
 ### Property 26: The journal lists exactly the landed Batch_Files
 
-*For any* workload with injected journal append failures, every Journal_Line names a Batch_File that was in the Ready_Area when the line was appended, after its rename and directory flush. Lines appear in the order the renames completed, and each is one `write_all` of the complete line, issued from the journal task only. A file in the Ready_Area at the end of a graceful run has exactly one Journal_Line. When an append and its retry on a new Journal_File both fail, the Batch_File and its Payload_Files are gone from the Ready_Area. No `sync_all` is issued on a Journal_File, and Journal_Files hold nothing but Journal_Lines and, as their last line, at most one Journal_Closing_Line. Every line that begins with `#` is a Journal_Closing_Line, and every other line begins with `ready/`.
+*For any* workload with injected journal append failures, every Journal_Line names a Batch_File that was in the Ready_Area when the line was appended, after its rename and directory flush. Lines appear in the order the renames completed, and each is one `write_all` of the complete line, issued from the journal task only. A file in the Ready_Area at the end of a graceful run has exactly one Journal_Line. When an append and its retry on a new Journal_File both fail, the Batch_File and its Payload_Files are gone from the Ready_Area. No `sync_all` is issued on a Journal_File, and Journal_Files hold nothing but Journal_Lines, each beginning with `ready/`.
 
-**Validates: Requirements 9.4, 9.5, 9.6, 9.10, 9.11, 9.18**
+**Validates: Requirements 9.4, 9.5, 9.6, 9.10, 9.11**
 
 ### Property 27: Journal_File names sort in creation order
 
-*For any* set of existing Journal_File names, any clock reading (including one earlier than existing names), and any sequence of rotations and SIGHUP requests, each new Journal_File's name is the 26-character timestamp, `_`, the pid, and `.log`, and it sorts byte-wise after every name that existed when it was created. The writer appends only to files it created, and leaves every earlier file unchanged except for its closing line.
+*For any* set of existing Journal_File names, any clock reading (including one earlier than existing names), and any sequence of rotations and SIGHUP requests, each new Journal_File's name is the 26-character timestamp, `_`, the pid, and `.log`, and it sorts byte-wise after every name that existed when it was created. The writer appends only to files it created, only to the newest of them, and leaves every earlier file unchanged.
 
 **Validates: Requirements 9.1, 9.2, 9.3, 9.7, 9.9**
 
-### Property 28: A closed Journal_File ends with its closing line and is never appended to again
+### Property 28: Withdrawn
 
-*For any* workload with built-in rotation enabled or disabled, any sequence of SIGHUP requests, a shutdown or none, and injected failures at every `(Op, nth)` pair on the Journal_File, the call log and the final tree satisfy all of these:
-
-- Every Journal_Closing_Line is exactly `#closed rotation`, `#closed sighup`, or `#closed shutdown` plus LF, with the reason of the event that closed the file, and is the last bytes of its file. No file holds two.
-- In the call log, the `write_all` of a Journal_Closing_Line on file F comes before the `create_new` of the next Journal_File, and no `write_all` to F follows it. No `write_all` to F follows the `create_new` of a later Journal_File, whatever name an external rename gave F.
-- Every Journal_File that the run closed by rotation or SIGHUP ends with its closing line, unless its closing append was failed by injection (the failure is logged and the next file is still created) or the file was replaced after a failed Journal_Line append, in which case no closing line was attempted.
-- After a Graceful_Shutdown, the newest Journal_File ends with `#closed shutdown` after the last Journal_Line, and no Journal_File is created after it.
-- At every call index of a kill sweep, a Journal_File holds a complete Journal_Closing_Line only if its closing append completed, and every Journal_File of the killed run that has a later-named file from the same run in the tree already holds its closing line, unless it was replaced after a failed append.
-- A failed closing append never changes the Batch_File renames and Journal_Lines of the run: they happen in the same order as in the same workload without the failure, and the replacement Journal_File is still created.
-
-**Validates: Requirements 9.7, 9.9, 9.10, 9.11, 9.16, 9.18, 9.19, 11.9**
+Withdrawn with Requirement 9 criterion 18. The rule it checked no longer exists, and the finality rule is checked by Property 29. The number stays so that the numbering of the other properties is stable.
 
 ### Property 29: The finality rule never calls a file final while the writer can append to it
 
-*For any* workload that includes an external `rename` of the current Journal_File at an arbitrary point, followed after an arbitrary number of Journal_Lines by SIGHUP, the Consumer rule of Requirement 9 criterion 19 (a Journal_File is final when a later-timestamped Journal_File exists or it ends with a Journal_Closing_Line), evaluated by a reference reader after every call of the run, holds that:
+*For any* workload with built-in rotation enabled or disabled, any sequence of SIGHUP requests, a shutdown or none, an external `rename` of the current Journal_File at an arbitrary point, and injected failures at every `(Op, nth)` pair on the Journal_File, the Consumer rule of Requirement 9 criterion 19 (a Journal_File is final exactly when a Journal_File with a later timestamp prefix exists), evaluated by a reference reader after every call of the run, holds that:
 
-- A file that the reference reader classes as final receives no later `write_all`.
+- A file that the reference reader classes as final receives no later `write_all`. In the call log, the handle of a Journal_File is dropped before the `create_new` of the next Journal_File, and no `write_all` goes to any Journal_File except the newest one created.
+- The newest Journal_File is never classed as final, including after a Graceful_Shutdown.
 - Between the rename and the handling of SIGHUP, the renamed file is not final, and it keeps receiving every Journal_Line in the order the renames of Batch_Files completed.
-- After SIGHUP is handled, the renamed file ends with `#closed sighup`, the new file exists with a later timestamp, and the reference reader reads from the two files exactly the Journal_Lines the run appended, each once, in order, whatever name the renamed file has, and skipping every line that begins with `#`.
+- After SIGHUP is handled, the new file exists with a later timestamp, the renamed file is final and unchanged afterwards, and the reference reader reads from the two files exactly the Journal_Lines the run appended, each once, in order, whatever name the renamed file has.
 - Removing the renamed file before SIGHUP does not stop SIGHUP from creating the new Journal_File with a later timestamp, and later Journal_Lines reach that file.
+- A failed Journal_Line append never changes the Batch_File renames and Journal_Lines of the run apart from moving the line to the replacement file.
 
-**Validates: Requirements 9.9, 9.17, 9.18, 9.19, 11.9**
+**Validates: Requirements 9.7, 9.9, 9.11, 9.16, 9.17, 9.19, 11.9**
 
 ## Error Handling
 
@@ -1161,9 +1149,8 @@ After startup, the Tmp_Area holds no Staging_File of the killed run, every Journ
 | Batch write, compression, `sync_all`, `create_dir`, or rename fails, or rename attempts are exhausted, or the destination name exists, or the host directory name is too long | Batch_Key task | "Failing a Batch". Proxying continues |
 | Payload move fails | Batch_Key task, append step 1 | Record dropped, its moved Payload_Files deleted, `error` log with the Record_Identifier |
 | Journal append fails twice | journal task | `error` log with path and cause, Batch failed and its files deleted from the Ready_Area |
-| Journal append fails once | journal task | New Journal_File, line appended there. No closing line is written to the failed file |
-| Journal_Closing_Line append fails | journal task, `close_current` | `warn` log with path and cause, no retry, the replacement or the shutdown goes on |
-| Replacement Journal_File cannot be created after a closing line (rotation or SIGHUP) | journal task | `error` log with path and cause, no current file, creation is tried again before the next Journal_Line |
+| Journal append fails once | journal task | The failed file's handle is dropped, a new Journal_File is created, and the line is appended there |
+| Replacement Journal_File cannot be created after rotation or SIGHUP | journal task | `error` log with path and cause, no current file, creation is tried again before the next Journal_Line |
 | Spill_File cannot be created or written | `SpoolHandle::create_spill` and `SpillFile::write_all` return `io::Error` | The capture spec handles it (Requirement 5 criterion 7 of the http-capture spec) |
 | Channel to the spool closed (writer task ended after a panic) | `SpoolHandle::append` | Record dropped with an `error` log. The Domain_Core denies `unwrap`, `expect`, and `panic` outside tests, as `mitm-http1` does, so this is not expected |
 
@@ -1175,12 +1162,12 @@ Exit statuses use the existing constants: `EXIT_USAGE` (2) for settings and `EXI
 
 ### Approach
 
-- **Property tests** use `proptest`, with `ProptestConfig::with_cases(256)` for Properties 1 to 5, 12, 18 to 20, 22, 25, 27, and 29. The kill-point sweeps (Properties 6 to 11, 13 to 17, 23, 24, 26, 28) run every call index of a generated workload inside one case, so they set 64 cases. Each file starts with a doc comment `Feature: mitm-logger-spool, Property N: <title>` and the `**Validates: Requirements ...**` line. Generators build valid Records directly, with no `prop_assume!`. Each test runs on a `current_thread` runtime.
+- **Property tests** use `proptest`, with `ProptestConfig::with_cases(256)` for Properties 1 to 5, 12, 18 to 20, 22, 25, and 27. The kill-point sweeps (Properties 6 to 11, 13 to 17, 23, 24, 26, 29) run every call index of a generated workload inside one case, so they set 64 cases. Each file starts with a doc comment `Feature: mitm-logger-spool, Property N: <title>` and the `**Validates: Requirements ...**` line. Generators build valid Records directly, with no `prop_assume!`. Each test runs on a `current_thread` runtime.
 - **Synthetic Records** (`tests/support/records.rs`) cover all twelve kinds, every optional key present and absent, UTF-8 and non-UTF-8 text and payloads (empty included), control characters, U+2028, U+FEFF, astral characters, repeated and mixed-case header names, and payloads above and below the Inline_Payload_Limit. A spilled payload is written through `SpoolHandle::create_spill`. No socket is opened (Requirement 11 criterion 1).
 - **Doubles only**: every test in `mitm-spool` uses `MemFs` and `FakeClock`. No test in the crate names `mitm-fs`, `mitm-clock`, `std::fs`, or the system clock, which `domain-layering` and review check (Requirement 11 criterion 4).
 - **Failure injection**: Property 8 enumerates each `(Op, nth)` pair that a generated workload reaches and fails it once with `MemFs::fail_on`.
 - **Crash images**: Properties 23 and 24 use `MemFs::freeze_after` and `MemFs::crash_image`, then start a new `SpoolWriter` on the image. This is the in-memory form of killing the process at every call, as `testing-with-port-doubles.md` describes.
-- **Journal finality checks**: Properties 28 and 29 read the `MemFs` call log and tree with a reference reader in `tests/support/journal_reader.rs` that implements the Consumer contract (skip `#` lines, ignore a final unterminated fragment, classify a file final by a later timestamp prefix or a closing line). The tests rename the current Journal_File with the Port's `rename_no_replace`, which keeps the inode, so the writer's open handle keeps appending to the renamed file, as it does on the real filesystem. The SIGHUP test calls `SpoolHandle::rotate_journal` and `flush_for_test`. Closing-line append failures are injected with `MemFs::fail_on(Op::Write, nth)` on the journal path, and kills with `freeze_after`.
+- **Journal finality checks**: Property 29 reads the `MemFs` call log and tree with a reference reader in `tests/support/journal_reader.rs` that implements the Consumer contract (ignore a final unterminated fragment, classify a file final only by a later timestamp prefix). The tests rename the current Journal_File with the Port's `rename_no_replace`, which keeps the inode, so the writer's open handle keeps appending to the renamed file, as it does on the real filesystem. The SIGHUP test calls `SpoolHandle::rotate_journal` and `flush_for_test`. Append failures are injected with `MemFs::fail_on(Op::Write, nth)` on the journal path, and kills with `freeze_after`.
 - **Real kill**: `crates/mitm-logger/tests/spool_crash.rs` re-executes the test binary as a child with an environment variable that selects a kill point (before and after the Payload_File rename, before and after the Batch_File rename, and between the rename and the Journal_Line append). The child runs the Spool_Writer on `RealFileSystem` in a `tempfile` directory, through a wrapper `FileSystem` that, on the selected call, prints a kill-point marker to standard output and blocks forever. The parent reads the marker and kills the child with `Child::kill` (SIGKILL), which needs no `libc` call and no `unsafe` in the binary crate. The parent then starts a new Spool_Writer on the directory and checks the invariants of Requirement 10 criteria 1 to 4 and of Requirement 11 criterion 7, including that the earlier Journal_File is byte for byte unchanged. It lives in the binary crate because only that crate may use an Adapter.
 - **Independent readers**: `tests/support/yaml12_saphyr.rs` uses `saphyr`, resolving scalars with the YAML 1.2 core schema, and `tests/support/yaml12_strict.rs` is a small strict reader written for the tests. Each is reduced to one common tree type. They share no scanner code. `tests/support/decode.rs` turns that tree back into a `Record`, and a test requires the two trees to be equal for every produced Batch_File. None of these is the emitter's own code. The emitter writes no `%YAML` directive (Requirement 5 criterion 1), and `saphyr` defaults to YAML 1.2 when no directive is present.
 - **Strict subset reader**: `yaml12_strict.rs` handles exactly this subset of YAML 1.2: `---` document markers, block mappings and block sequences with two-space indentation, double-quoted scalars with exactly the escape table of Requirement 5 criterion 4, plain non-negative decimal integers in range, plain `true` and `false`, and plain lowercase keys of 1 to 64 characters that are not in the excluded list of Requirement 5 criterion 5. It returns an error, with the line number, for anything else: a directive, tag, anchor, alias, flow collection, null or `~`, a comment, a single-quoted or plain string value, an escape outside the table, a duplicate key, an excluded or non-lowercase key, a tab, a byte order mark, an out-of-range or signed or non-decimal integer, or wrong indentation. Its own unit tests (`tests/yaml12_strict.rs`) feed it one accepted example per construct and one rejected input per item of that list, and require that every Batch_File the emitter produces for the synthetic Records is accepted, so the reader checks the emitter's discipline as well as its output.
@@ -1188,7 +1175,7 @@ Exit statuses use the existing constants: `EXIT_USAGE` (2) for settings and `EXI
 - **Escape table**: a test in `crates/mitm-spool/tests/escape_table.rs` (not in `yaml/scalar.rs`, because the two readers live in `tests/support/`, and `mitm-spool::yaml` is a `pub` module so the test can call `escape`) runs every code point from U+0000 to U+10FFFF, excluding surrogates, through `escape`, and parses each result with both YAML 1.2 readers.
 - **Reference Elements**: `tests/reference_elements.rs` checks that the fixture equals `element::to_node` output for the matching Records, that both YAML 1.2 readers parse it, and that the copy in `spool-format.md` equals the fixture byte for byte between its YAML fence markers.
 - **Adapter tests**: `crates/mitm-fs/tests/examples.rs` tests `create_dir`, `rename_no_replace` (including `AlreadyExists` with the target unchanged and `NotFound`), `read_dir`, `try_lock_exclusive` from two handles, and `FileMeta::dev` against a `tempfile` directory. `crates/mitm-testkit/tests/doubles.rs` tests the new `MemFs` methods and helpers, with the same error kinds as the Adapter.
-- **Binary tests**: `crates/mitm-logger/tests/spool_settings.rs` runs the binary with each invalid spool setting (exit 2) and with an unusable Spool path (exit 1), and `crates/mitm-logger/tests/spool_run.rs` starts `run` with a Spool path, sends SIGHUP and SIGTERM, and checks the Journal_Files (the first ends with `#closed sighup`, the second with `#closed shutdown`), an empty Tmp_Area, and exit 0. `spool_crash.rs` also checks that the newest Journal_File of the killed child has no Journal_Closing_Line.
+- **Binary tests**: `crates/mitm-logger/tests/spool_settings.rs` runs the binary with each invalid spool setting (exit 2) and with an unusable Spool path (exit 1), and `crates/mitm-logger/tests/spool_run.rs` starts `run` with a Spool path, sends SIGHUP and SIGTERM, and checks the Journal_Files (the first is unchanged once the second exists, and a Journal_File that the test renamed before SIGHUP receives its Journal_Lines until SIGHUP), an empty Tmp_Area, and exit 0. `spool_crash.rs` also checks that the next run creates a Journal_File that sorts after the newest Journal_File of the killed child.
 
 ### Requirements coverage
 
@@ -1238,7 +1225,7 @@ Exit statuses use the existing constants: `EXIT_USAGE` (2) for settings and `EXI
 | 7.1, 7.2 | Property 6 |
 | 7.3 | Property 4 |
 | 7.4, 7.5 | Property 25 |
-| 7.6 | Property 26 (Journal_Files hold only Journal_Lines and the closing line) and Property 23 (the reader checks treat every Ready_Area file as complete without consulting a journal). Review: the Spool_Writer records nothing else about a finalized file |
+| 7.6 | Property 26 (Journal_Files hold only Journal_Lines) and Property 23 (the reader checks treat every Ready_Area file as complete without consulting a journal). Review: the Spool_Writer records nothing else about a finalized file |
 | 7.7 | Property 17 |
 | 8.1, 8.4 | Property 20, `examples_payload.rs::payload_many_times_the_limit` |
 | 8.2, 8.3 | Property 5, Property 3 |
@@ -1250,16 +1237,16 @@ Exit statuses use the existing constants: `EXIT_USAGE` (2) for settings and `EXI
 | 8.10 | `examples_payload.rs::external_removal_does_not_stop_writing` |
 | 9.1, 9.2, 9.3 | Property 27 |
 | 9.4, 9.5, 9.6, 9.10, 9.11 | Property 26 |
-| 9.7, 9.8 | Property 27, Property 28, Property 14, `config.rs` default test |
-| 9.9 | Property 27, Property 28, Property 29, `spool_run.rs` (SIGHUP) |
+| 9.7, 9.8 | Property 27, Property 14, `config.rs` default test |
+| 9.9 | Property 27, Property 29, `spool_run.rs` (SIGHUP) |
 | 9.12 | Property 6 |
 | 9.13 | Property 25, Property 23 |
-| 9.14 | Property 23, Property 28 |
+| 9.14 | Property 23 |
 | 9.15 | Property 24 |
-| 9.16 | Property 17, Property 28 |
+| 9.16 | Property 17 |
 | 9.17 | `examples_journal.rs::old_journal_removed_externally`, Property 29 |
-| 9.18 | Property 28, Property 26, Property 17, Property 23, `examples_journal.rs::closing_line_forms`, `spool_run.rs` |
-| 9.19 | Property 29, Property 28, `examples_journal.rs::newest_without_closing_line_is_not_final` |
+| 9.18 | Withdrawn, no test (Property 28 is withdrawn) |
+| 9.19 | Property 29, `examples_journal.rs::newest_journal_is_never_final` |
 | 10.1, 10.2, 10.3, 10.4 | Property 23, `spool_crash.rs` |
 | 10.5, 10.7 | Property 6 |
 | 10.6 | Property 24 |
@@ -1273,8 +1260,8 @@ Exit statuses use the existing constants: `EXIT_USAGE` (2) for settings and `EXI
 | 11.6 | `examples_startup.rs::earlier_staging_files_are_deleted`, Property 25 |
 | 11.7 | `spool_crash.rs::kill_between_rename_and_journal_line`, Property 23 |
 | 11.8 | CI: the commands of Requirement 1 criterion 10 of the foundation spec and `cargo xtask check` on all four runners |
-| 11.9 | Property 28, Property 29, `examples_journal.rs` |
-| 11.10 | `spool_run.rs`, `spool_crash.rs::kill_leaves_no_closing_line` |
+| 11.9 | Property 29, `examples_journal.rs` |
+| 11.10 | `spool_run.rs`, `spool_crash.rs::next_run_journal_sorts_after_killed_run` |
 
 ### Test locations
 
@@ -1293,7 +1280,7 @@ Exit statuses use the existing constants: `EXIT_USAGE` (2) for settings and `EXI
 | Property 22 | `crates/mitm-spool/tests/prop_compression.rs` |
 | Properties 23, 24 | `crates/mitm-spool/tests/prop_crash.rs` |
 | Property 25 | `crates/mitm-spool/tests/prop_startup.rs` |
-| Properties 26, 27, 28, 29 | `crates/mitm-spool/tests/prop_journal.rs` |
+| Properties 26, 27, 29 |
 | Examples | `crates/mitm-spool/tests/examples_startup.rs`, `examples_batching.rs`, `examples_payload.rs`, `examples_journal.rs` |
 | Reference Elements | `crates/mitm-spool/tests/reference_elements.rs`, `tests/fixtures/reference-elements.yaml` |
 | Support code | `crates/mitm-spool/tests/yaml12_strict.rs` (unit tests of the strict reader), `crates/mitm-spool/tests/support/` (`records.rs`, `yaml12_saphyr.rs`, `yaml12_strict.rs`, `decode.rs`, `crash.rs`, `journal_reader.rs`) |
@@ -1310,7 +1297,7 @@ Requirement 6 criteria 1 and 2 of the foundation spec and Requirement 5 criterio
 | `spool-format.md` (new) | `project/` | The Spool layout and names, the identifier forms, the Journal_File format with the Consumer reading rules and the finality rule, the Element schema with value types, the reference Elements, and the schema version rule. Later specs add their keys here in the same change as this design's schema. Written with this design. |
 | `crate-map.md` | `project/` | No crate is added. The `mitm-record` note changes: it may depend on the Ports crate for shared host types, and `NormalizedHost` is defined once in `mitm-ports`. Done with the reconciliation of the host type. The steering review task checks the `mitm-record` and `mitm-spool` roles against the code as built. |
 | `ca-and-configuration.md` | `project/` | Rows for the spool settings. They are added when the settings exist in code, in the task that adds them, as its rule says. This design does not edit the table. |
-| `glossary.md` | `project/` | Journal_File and Journal_Line amended, and Journal_Closing_Line added, with the finality rule. Done with the requirements for Requirement 9 criteria 18 and 19. |
+| `glossary.md` | `project/` | Journal_File and Journal_Line amended with the newest-journal finality rule. Done with the requirements for Requirement 9 criterion 19. |
 | `testing-with-port-doubles.md` | `practices/code-quality/` | The crash-image technique (`freeze_after`, `crash_image` for process and power loss), call-latency hooks with `on_call`, and the self-re-executing real-kill test. Added by the steering review task of this spec's tasks.md, against the code as built. |
 | `hexagonal-ports-and-adapters.md` | `practices/code-quality/` | Review: long-running domain tasks use `tokio::spawn` and `Clock::sleep`, never `tokio::time`. Added by the steering review task. |
 | `dependency-policy.md` | `practices/code-quality/` | Review: the test-only YAML 1.2 reader `saphyr` as an example of "test tooling", and `libc` in an Adapter for no-replace rename. Added by the steering review task. |

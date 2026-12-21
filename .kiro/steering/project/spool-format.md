@@ -6,7 +6,7 @@ tags:
 inclusion: fileMatch
 fileMatchPattern: "crates/mitm-spool/**,crates/mitm-record/**,crates/mitm-capture/**"
 applicableTo:
-version: 1.1.0
+version: 1.2.0
 ---
 
 ## Core Principle
@@ -27,7 +27,7 @@ The normative per-kind key tables are in "Element schema, version 1" of `.kiro/s
 1. You MUST add a new key, or a new kind, to the schema tables of the spool spec's design.md and to the reference Elements here in the same change that writes it, with a reference Element that shows it.
 1. You MUST raise `schema_version` when you remove a key or change a key's type, meaning, or allowed values in a way an existing Consumer would misread. You MUST NOT raise it for a change that only adds an optional key.
 1. You MUST form Record_Identifiers, Batch_Identifiers, and timestamps only through `mitm-record` (`record_identifier`, `SpoolTimestamp`), and generated ids only from the run's one `IdGenerator`.
-1. You MUST write only Journal_Lines and, as the last line of a Journal_File that you close, one Journal_Closing_Line (`#closed rotation`, `#closed sighup`, or `#closed shutdown`, plus LF) to a Journal_File, MUST append the closing line before you create the replacement file, and MUST append nothing to a file after its closing line or after its replacement exists (Requirement 9 criteria 18 and 19 of the spool spec).
+1. You MUST write only Journal_Lines to a Journal_File, MUST append only to the newest Journal_File that you created, and MUST create a replacement only after you have closed the handle of the previous file, so that a Journal_File with a later 26-character timestamp proves that the earlier one is final (Requirement 9 criterion 19 of the spool spec).
 1. You MUST place a file in the Ready_Area only by `rename_no_replace` from a Staging_File in the Tmp_Area, after it is complete and flushed, and after its path is in the Batch's Landing_Manifest. You MUST NOT create, append to, or list anything in the Ready_Area otherwise.
 
 ## Spool Layout
@@ -41,7 +41,7 @@ The normative per-kind key tables are in "Element schema, version 1" of `.kiro/s
 <spool>/journal/<YYYYMMDDTHHMMSS.NNNNNNNNNZ>_<pid>.log
 ```
 
-`<kind>` is `http`, `ws`, `sse`, or `session`. `<host-dir>` is the Normalized_Host when it is a Plain_DNS_Name, and otherwise `_` followed by the host with each byte outside `[a-z0-9.-]` written as `_` and two lowercase hex digits, so `[::1]` becomes `__5b_3a_3a1_5d` and the empty host becomes `_`. A Journal_Line is a Batch_File path relative to the Spool path plus one LF, and always begins with `ready/`. A Journal_File may end with one Journal_Closing_Line, described in "Journal Files".
+`<kind>` is `http`, `ws`, `sse`, or `session`. `<host-dir>` is the Normalized_Host when it is a Plain_DNS_Name, and otherwise `_` followed by the host with each byte outside `[a-z0-9.-]` written as `_` and two lowercase hex digits, so `[::1]` becomes `__5b_3a_3a1_5d` and the empty host becomes `_`. A Journal_Line is a Batch_File path relative to the Spool path plus one LF, and always begins with `ready/`. The reading rules for a Journal_File are in "Journal Files".
 
 ## Identifiers
 
@@ -63,46 +63,27 @@ A Journal_File lists, one per line, the Batch_Files that a run moved into the Re
 
 ### Reading rules for a Consumer
 
-1. Read the file line by line. Ignore trailing bytes that no LF follows.
-1. Skip every line that begins with `#`. Treat every other line as a Journal_Line, a path relative to the Spool path that begins with `ready/`.
-1. A Journal_File is **final** when the Journal_Directory holds a Journal_File with a later 26-character timestamp (compare the timestamp prefix of the names), or when the file ends with a Journal_Closing_Line. The Spool_Writer appends nothing to a final file, so a Consumer or an external tool such as logrotate may read it to the end, compress it, move it, or delete it.
-1. The newest Journal_File without a closing line is **not final**: a running process may still append to it, or its process died and no later run has started. It becomes final when a later run creates its own file.
-1. A rename never makes a file final. The writer holds its file open and keeps appending to it under whatever name an external tool gave it until it handles SIGHUP, so "rename, then SIGHUP" races. Wait for the closing line or the newer file, and compress or move only files that are final (for logrotate, run the compression on the next cycle with `delaycompress`).
-
-### The closing line
-
-| Event that closes the file | Closing line |
-|---|---|
-| Built-in rotation (64 MiB or one hour) | `#closed rotation` |
-| SIGHUP | `#closed sighup` |
-| Graceful_Shutdown | `#closed shutdown` |
-
-Each is the byte string `#closed `, the reason, and one LF byte, appended in a single write as the last bytes of the file, before the replacement file is created. There is none after an abrupt termination or a power loss (the next run's new file makes the old one final), and none in a file the writer replaced after a failed append. If the closing append fails, the writer logs it and goes on, so a file can be final by the newer file alone. The newest file of a run that was shut down gracefully ends with `#closed shutdown`, which tells a Consumer a stopped run from an idle one.
+1. Read the file line by line. Ignore trailing bytes that no LF follows. Treat every other line as a Journal_Line, a path relative to the Spool path that begins with `ready/`.
+1. A Journal_File is **final** exactly when the Journal_Directory holds a Journal_File with a later 26-character timestamp (compare the timestamp prefix of the names, not the whole names). The Spool_Writer creates a newer file only after it has closed the older one and appends only to the newest one, so it appends nothing to a final file, and a Consumer or an external tool such as logrotate may read it to the end, compress it, move it, or delete it.
+1. The newest Journal_File is **never assumed final**: a running process may still append to it, it may be idle, or its process may have died. A Consumer cannot tell these apart and does not need to. It reads the lines it has not read and treats the file as done only when a newer file exists.
+1. A rename never makes a file final. The writer holds its file open and keeps appending to it under whatever name an external tool gave it until it handles SIGHUP, so "rename, then SIGHUP" races. The existence of a newer Journal_File is the acknowledgement that the writer handled the rotation or SIGHUP and closed the older file's handle. An external tool sends SIGHUP and then waits until a newer Journal_File exists before it compresses, moves, or deletes the older one, or uses `delaycompress` so that compression happens one cycle later. `copytruncate` is not supported.
 
 ### Examples
 
-A file closed by built-in rotation. A newer file with a later timestamp exists.
+A file with a newer file after it is final.
 
 ```text
 ready/api.example.com/http/20260101/12/00/20260101T120012.482913706Z_0123456789abcdef0123456789abcdef-0000000000000003.yaml
 ready/api.example.com/http/20260101/12/01/20260101T120107.101010101Z_0123456789abcdef0123456789abcdef-0000000000000004.yaml
-#closed rotation
 ```
 
-A newest file of a gracefully stopped run. It is final, and so is every earlier file.
-
-```text
-ready/api.example.com/http/20260101/13/05/20260101T130512.000000001Z_0123456789abcdef0123456789abcdef-0000000000000009.yaml
-#closed shutdown
-```
-
-A newest file with no closing line. It is not final, whether the run is live, idle, or killed.
+The newest file is not final, whether the run is live, idle, stopped, or killed.
 
 ```text
 ready/api.example.com/http/20260101/14/00/20260101T140003.555555555Z_fedcba9876543210fedcba9876543210-0000000000000001.yaml
 ```
 
-A killed run can leave a last fragment such as `#clos` or half a path with no LF. A Consumer ignores it.
+A killed run can leave a last fragment such as half a path with no LF. A Consumer ignores it.
 
 ## Reference Elements
 
@@ -405,8 +386,8 @@ status: null
 ```text
 Before: logrotate renames the current journal and compresses it at once. The proxy has not handled
         SIGHUP yet, appends two more lines to the renamed file, and the compressed copy misses them.
-After:  the tool checks that the file ends with `#closed sighup` (or that a journal with a later
-        timestamp exists) before it compresses, or compresses on the next cycle.
+After:  the tool sends SIGHUP and waits until a journal with a later timestamp exists before it
+        compresses, or compresses on the next cycle.
 ```
 
 ### Before/After: Adding a key

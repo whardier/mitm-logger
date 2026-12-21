@@ -94,7 +94,7 @@ A CA private key, a header in the Redacted_Header_Names, and a captured payload 
 
 ## Signals and shutdown
 
-`run` installs handlers for SIGINT and SIGTERM. The first one starts a Graceful_Shutdown: the registered hooks run in registration order and the process exits with status 0. A second signal while the hooks run drops them, writes a `warn` entry, and exits with status 130. No hook is registered today, so a shutdown completes at once. SIGHUP is not handled yet. The spool design adds it, for journal rotation only: it closes the current Journal_File with a `#closed sighup` line and starts a new one (see [spooling.md](spooling.md)).
+`run` installs handlers for SIGINT and SIGTERM. The first one starts a Graceful_Shutdown: the registered hooks run in registration order and the process exits with status 0. A second signal while the hooks run drops them, writes a `warn` entry, and exits with status 130. No hook is registered today, so a shutdown completes at once. SIGHUP is not handled yet. The spool design adds it, for journal rotation only: it closes the current Journal_File and starts a new one, and the newer file shows that the signal was handled (see [spooling.md](spooling.md)).
 
 ## Planned settings
 
