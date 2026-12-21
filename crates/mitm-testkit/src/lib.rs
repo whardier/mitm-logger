@@ -5,5 +5,5 @@ mod mem_fs;
 mod mem_transport;
 
 pub use fake_clock::FakeClock;
-pub use mem_fs::{Call, MemFile, MemFs, Op};
+pub use mem_fs::{Call, CrashKind, MemFile, MemFs, MemLock, Op};
 pub use mem_transport::{MemListener, MemTransport};

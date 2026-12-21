@@ -1,14 +1,16 @@
 //! mitm-fs: the filesystem Adapter. It implements the `FileSystem` Port on `tokio::fs`
 //! and `std::os::unix`, and only translates calls.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
+
+mod rename;
 
 use std::fs::Permissions;
 use std::io;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
-use mitm_ports::{FileKind, FileMeta, FileSystem, WritableFile};
+use mitm_ports::{DirEntry, FileKind, FileMeta, FileSystem, WritableFile};
 use tokio::fs::{File, OpenOptions};
 use tokio::io::AsyncWriteExt;
 
@@ -45,6 +47,7 @@ impl WritableFile for RealFile {
 
 impl FileSystem for RealFileSystem {
     type File = RealFile;
+    type Lock = std::fs::File;
 
     async fn create_dir_all(&self, path: &Path, mode: u32) -> io::Result<()> {
         tokio::fs::DirBuilder::new()
@@ -86,6 +89,7 @@ impl FileSystem for RealFileSystem {
                     kind,
                     mode: meta.mode() & PERMISSION_MASK,
                     len: meta.len(),
+                    dev: meta.dev(),
                 }))
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -108,6 +112,63 @@ impl FileSystem for RealFileSystem {
 
     async fn sync_dir(&self, path: &Path) -> io::Result<()> {
         File::open(path).await?.sync_all().await
+    }
+
+    async fn create_dir(&self, path: &Path, mode: u32) -> io::Result<()> {
+        tokio::fs::DirBuilder::new().mode(mode).create(path).await?;
+        // The umask can clear requested bits at creation, so set the mode explicitly.
+        tokio::fs::set_permissions(path, Permissions::from_mode(mode)).await
+    }
+
+    async fn rename_no_replace(&self, from: &Path, to: &Path) -> io::Result<()> {
+        let from = from.to_path_buf();
+        let to = to.to_path_buf();
+        tokio::task::spawn_blocking(move || rename::rename_no_replace(&from, &to))
+            .await
+            .map_err(io::Error::other)?
+    }
+
+    async fn read_dir(&self, path: &Path) -> io::Result<Option<Vec<DirEntry>>> {
+        let mut reader = match tokio::fs::read_dir(path).await {
+            Ok(reader) => reader,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let mut entries = Vec::new();
+        while let Some(entry) = reader.next_entry().await? {
+            let file_type = entry.file_type().await?;
+            let kind = if file_type.is_file() {
+                FileKind::File
+            } else if file_type.is_dir() {
+                FileKind::Directory
+            } else {
+                FileKind::Other
+            };
+            entries.push(DirEntry {
+                name: entry.file_name(),
+                kind,
+            });
+        }
+        Ok(Some(entries))
+    }
+
+    async fn try_lock_exclusive(&self, path: &Path, mode: u32) -> io::Result<Option<Self::Lock>> {
+        let path = path.to_path_buf();
+        tokio::task::spawn_blocking(move || {
+            let file = std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .mode(mode)
+                .open(path)?;
+            match file.try_lock() {
+                Ok(()) => Ok(Some(file)),
+                Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+                Err(std::fs::TryLockError::Error(error)) => Err(error),
+            }
+        })
+        .await
+        .map_err(io::Error::other)?
     }
 }
 

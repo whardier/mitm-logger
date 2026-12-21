@@ -60,6 +60,9 @@ pem = "4.0"
 sha2 = "0.11"
 time = "0.3"
 
+# File-system primitives (no-replace rename in mitm-fs).
+libc = "0.2"
+
 # Test and tooling.
 proptest = "1.12"
 tempfile = "3.27"

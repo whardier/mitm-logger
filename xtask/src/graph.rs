@@ -25,7 +25,7 @@ pub const ADAPTER_CRATES: &[&str] = &["mitm-intercept", "mitm-ca", "mitm-fs", "m
 pub const BINARY_CRATE: &str = "mitm-logger";
 
 const RECORD_CRATE: &str = "mitm-record";
-const RECORD_ALLOWED_DEPS: &[&str] = &["bytes"];
+const RECORD_ALLOWED_DEPS: &[&str] = &["bytes", "mitm-ports"];
 const SPOOL_CRATE: &str = "mitm-spool";
 const CAPTURE_CRATE: &str = "mitm-capture";
 
@@ -99,7 +99,7 @@ pub fn check_graph(graph: &Graph, manifest_of: impl Fn(&str) -> PathBuf) -> Vec<
                 violations.push(Violation::new(
                     manifest_of(RECORD_CRATE),
                     "record-dependencies",
-                    format!("{RECORD_CRATE} depends on {dep}, but may depend only on bytes"),
+                    format!("{RECORD_CRATE} depends on {dep}, but may depend only on bytes and mitm-ports"),
                 ));
             }
         }
@@ -148,10 +148,25 @@ mod tests {
             ("mitm-fs", &["mitm-ports"]),
             ("mitm-spool", &["mitm-record", "mitm-ports"]),
             ("mitm-capture", &["mitm-record"]),
-            ("mitm-record", &["bytes"]),
+            ("mitm-record", &["bytes", "mitm-ports"]),
             ("mitm-ports", &[]),
         ]);
         assert!(rules(&clean).is_empty());
+    }
+
+    #[test]
+    fn record_depending_on_spool_capture_or_an_adapter_is_reported() {
+        for forbidden in ["mitm-spool", "mitm-capture", "mitm-fs"] {
+            let bad = graph(&[
+                ("mitm-record", &["mitm-ports", forbidden]),
+                (forbidden, &[]),
+                ("mitm-ports", &[]),
+            ]);
+            assert!(
+                rules(&bad).contains(&"record-dependencies:mitm-record".to_string()),
+                "{forbidden} not reported"
+            );
+        }
     }
 
     #[test]

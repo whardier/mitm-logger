@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+libc.workspace = true
 mitm-ports.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "rt"] }
 

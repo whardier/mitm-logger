@@ -555,6 +555,7 @@ dependencies = [
 name = "mitm-fs"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "mitm-ports",
  "tempfile",
  "tokio",
@@ -606,12 +607,18 @@ version = "0.1.0"
 name = "mitm-ports"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "proptest",
  "tokio",
 ]
 
 [[package]]
 name = "mitm-record"
 version = "0.1.0"
+dependencies = [
+ "bytes",
+ "mitm-ports",
+]
 
 [[package]]
 name = "mitm-spool"
