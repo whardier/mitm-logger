@@ -495,21 +495,21 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 15. Steering review, README, design sync, and spec status
-  - [-] 15.1 Review `.kiro/steering/project/spool-format.md` against the code
+  - [x] 15.1 Review `.kiro/steering/project/spool-format.md` against the code
     - Check the layout, the names, the identifier forms, the Journal_File format and the Consumer reading rules (finality, rename race) against `journal.rs`, the Element rules, the schema version rule, and the reference Elements against `layout.rs`, `element.rs`, and the fixture; fix what differs, bump the document version when a rule changes, and confirm `reference_elements.rs` still passes
     - _Requirements: 5.15, 9.19_
-  - [-] 15.2 Review and update the practice steering
+  - [x] 15.2 Review and update the practice steering
     - `.kiro/steering/practices/code-quality/testing-with-port-doubles.md`: the crash-image technique (`freeze_after`, `crash_image` for process kill and power loss), call-latency hooks with `on_call`, the self-re-executing real-kill test, and the independent-reader technique
     - `.kiro/steering/practices/code-quality/hexagonal-ports-and-adapters.md`: long-running Domain_Core tasks use `tokio::spawn` and `Clock::sleep`, never `tokio::time`; the new Port methods
     - `.kiro/steering/practices/code-quality/dependency-policy.md`: `saphyr` as test tooling, `libc` in an Adapter for no-replace rename, `zstd` for compression, and the no-dependency-before-its-code rule from the unused-dependency lints
     - _Requirements: 11.1, 11.3, 11.4_
-  - [-] 15.3 Review the project steering
+  - [x] 15.3 Review the project steering
     - `.kiro/steering/project/crate-map.md`: the `mitm-ports` row lists `target.rs`, the `mitm-record` and `mitm-spool` roles and dependencies match the manifests, and `xtask`'s `RECORD_ALLOWED_DEPS` equals the text
     - `.kiro/steering/project/glossary.md`: check that Journal_File and Journal_Line match `journal.rs`; change it again only if a term was added or its meaning changed
     - `.kiro/steering/project/ca-and-configuration.md`: the nine settings rows match `config.rs`, and the exit statuses table needs no new row
     - `.kiro/steering/project/relay-and-tap-contract.md`: check it still matches where `NormalizedHost` lives
     - _Requirements: 1.5, 1.8_
-  - [~] 15.4 Update `README.md` for the finished spec
+  - [x] 15.4 Update `README.md` for the finished spec
     - Settings tables and flags (checked in 13.1), the Spool layout and file names, the journal and SIGHUP, the crash behavior in one paragraph, the "built" and "planned" lists (the spool is built, capture is not), the Workspace layout, and the new build dependencies; remove any statement that the spool is planned
     - Run every example command that was added or changed and confirm its output and exit status; fix any README text that is already wrong and say so
     - _Requirements: 2.17, 9.1, 9.9_
@@ -521,7 +521,7 @@ To maintain simplicity and focus, this implementation explicitly **DOES NOT** in
     - In `.kiro/specs/mitm-logger-foundation/tasks.md`, check A8 (A6 and A7 were checked in task 4) and confirm the foundation line of Current State is still true
     - Change the status blocks under `docs/` that name the spool spec to the same state in the same change, as `docs-upkeep.md` requires
     - _Requirements: 11.8_
-  - [~] 15.7 Update the concept documents under `docs/`
+  - [x] 15.7 Update the concept documents under `docs/`
     - Move each section of `docs/spooling.md`, `docs/record-format.md`, `docs/configuration.md`, `docs/architecture.md`, and `docs/README.md` that this spec builds from Designed, not built to Built, rewrite it from the code, and keep the "How a Consumer knows a journal is final" section of `docs/spooling.md` equal to `journal.rs` (the finality rule, the rename race guidance, the logrotate example, the example journal)
     - Run each example command that was added or changed in a scratch directory under `tmp/<slug>/`, including a `run` with a Spool path that receives SIGHUP and SIGTERM, and confirm that SIGHUP creates a newer Journal_File; run the logrotate example of `docs/spooling.md` against the built binary and drop its "not tested" note only when it works; keep the status blocks equal to Current State of `spec-execution.md`, as `docs-upkeep.md` requires
     - _Requirements: 9.19_

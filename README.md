@@ -25,8 +25,8 @@ The full description is in [overview.md](.kiro/steering/project/overview.md).
 The [docs](docs/README.md) directory explains each major concept and says which parts are built, which are designed and not built, and which are planned:
 
 - [Architecture overview](docs/architecture.md)
-- [Interception](docs/interception.md), [spooling](docs/spooling.md), and [record format](docs/record-format.md): designed, not built
-- [Configuration](docs/configuration.md), [certificate authority](docs/certificate-authority.md), and [wire parsing](docs/wire-parsing.md): built
+- [Interception](docs/interception.md): designed, not built
+- [Spooling](docs/spooling.md), [record format](docs/record-format.md), [configuration](docs/configuration.md), [certificate authority](docs/certificate-authority.md), and [wire parsing](docs/wire-parsing.md): built (the spooling and record format documents are brought to that state by task 15.7 of the spool spec)
 - [Development](docs/development.md)
 
 ## Spec status
@@ -45,13 +45,13 @@ The work is split into seven specs under `.kiro/specs/mitm-logger-<name>`, built
 
 ## What is built today
 
-The foundation spec is complete. It delivers the Workspace, the command line, configuration, the root CA, logging, and signal handling.
+The foundation spec is complete. It delivers the Workspace, the command line, configuration, the root CA, logging, and signal handling. The spool spec has built the Spool writer (`mitm-spool`), which nothing feeds yet.
 
 Built:
 
 - `mitm-logger ca init`, `ca export`, and `ca fingerprint`.
-- `mitm-logger run`, which loads the CA, logs its fingerprint, starts the Spool writer when a Spool path is set, and waits for SIGINT or SIGTERM. It then exits with status 0.
-- The Spool writer: with `--spool-path`, `run` creates the Spool and its journal and finalizes it at shutdown. No Records are fed into it yet, because capture is not built.
+- `mitm-logger run`, which loads the CA, logs its fingerprint, starts the Spool writer when a Spool path is set, and waits for SIGINT or SIGTERM. SIGHUP rotates the journal. It then exits with status 0.
+- The Spool writer (`mitm-spool`): the layout, batching, YAML 1.2 Batch_Files with optional zstd compression, Payload_Files, atomic landing, the journal, and startup recovery, described under "The Spool" below. It is tested with synthetic Records. With `--spool-path`, `run` starts it and finalizes it at shutdown. No Records are fed into it yet, because capture is not built.
 - Configuration from flags, a Config_File, and defaults.
 - Log output to standard error, as text or JSON.
 
@@ -59,7 +59,6 @@ Planned, not built:
 
 - Listeners, host selection, TLS interception, and the relay: relay spec.
 - Attaching the HTTP/1.x parser to relayed bytes: relay spec (request-head parsing) and http-capture spec (whole parser).
-- The spool and its file format: spool spec.
 - HTTP capture and plaintext proxying: http-capture spec.
 - WebSocket and Server-Sent Events capture: ws-sse spec.
 - HTTP/2: http2 spec.
@@ -194,7 +193,7 @@ compression = true
 
 The spool settings are read, merged, and validated through `mitm_spool::SpoolConfig::validate`. The booleans take an explicit value (`--batching false`). Every spool value is validated even when no Spool path is set, and even when a flag overrides a Config_File value, so an invalid value exits with status 2 on every command, including `ca fingerprint`.
 
-#### `run` with a Spool path
+### `run` with a Spool path
 
 Without `--spool-path` (or `spool.path`), `run` creates no Spool and touches no file for it. With one, `run` starts the Spool writer after the CA load and logs `spool writer started`:
 
@@ -208,8 +207,31 @@ mitm-logger --spool-path /var/lib/mitm-logger/spool run
 - SIGINT or SIGTERM finalizes every open Batch, closes the Journal_File, releases the lock, and exits with status 0. `tmp/` is then empty.
 - A Spool that cannot be started (for example the path is a file, or another process holds the lock) logs `spool writer failed to start`, prints the cause to standard error, and exits with status 1 before anything else runs.
 - Nothing writes Records yet, so the Journal_File stays empty and `ready/` has no Batch_File until the capture specs are built.
+- Checked with `--ca-path` and `--spool-path` under a scratch directory: after SIGHUP the journal directory held two files, and after SIGTERM `run` exited with status 0 and left `tmp/` empty.
 
 Every value is validated before the CA is loaded, including a Config_File value that a flag overrides. An invalid value is reported as `invalid setting <setting> = "<value>": <reason>` and exits with status 2.
+
+## The Spool
+
+The Spool is the directory at the Spool path. A separate Consumer reads and deletes from it. The code is the `mitm-spool` crate, and the file format rules are in [spool-format.md](.kiro/steering/project/spool-format.md). [docs/spooling.md](docs/spooling.md) explains the design.
+
+```text
+<spool>/                 mode 0700
+  lock                   advisory lock; a second process fails to start
+  tmp/                   Staging_Files only; a Consumer ignores it
+  ready/                 a Consumer reads only here
+    <host-dir>/<kind>/<YYYYMMDD>/<HH>/<MM>/<batch-id>.yaml[.zst]
+    <host-dir>/payload/<record-id>_<tag>.bin
+  journal/               one or more Journal_Files
+```
+
+- `<kind>` is `http`, `ws`, `sse`, or `session`. `<host-dir>` is the Normalized_Host when it is a Plain_DNS_Name, and otherwise `_` followed by the host with each byte outside `[a-z0-9.-]` written as `_` and two lowercase hex digits. The minute is the UTC minute of the Batch_File's Finalize_Time.
+- A Batch_File is one YAML 1.2 stream with one document per Record, with the extension `.yaml`, or `.yaml.zst` when `spool.compression` is true. A payload larger than `spool.inline_payload_limit` is stored as a Payload_File (`.bin`) in the host's `payload/` directory instead of inside the YAML.
+- Every file is written in `tmp/` and moved into `ready/` by an atomic rename on the same filesystem, so a file in `ready/` is complete. A Batch is finalized when it reaches `spool.batch_record_limit` Records, `spool.batch_age_limit` seconds, or `spool.batch_byte_limit` serialized bytes, and at shutdown.
+- A Journal_File is named `<UTC timestamp>_<pid>.log`, mode 0600, and holds one line per Batch_File that the process moved into `ready/`: its path relative to the Spool path, then LF. The journal is a hint: presence in `ready/` is what makes a Batch_File complete. A Journal_File is final once a Journal_File with a later timestamp exists. With `spool.journal_rotation` true, the writer also starts a new Journal_File at 64 MiB or one hour of age. SIGHUP starts a new one at any time, so an external tool such as logrotate can rename or compress the old one.
+- After an abrupt kill or a power loss, `ready/` holds only complete files. At the next start, the writer deletes the Ready_Area files named by a leftover Landing_Manifest, then every Staging_File in `tmp/`, and never completes or moves them. Records of a Batch that was still open are lost, and the Consumer sees a gap in the sequence numbers. After a power loss a Batch_File may exist without a Journal_Line, because journal lines are not flushed to stable storage one by one.
+
+The settings are in the table under "Configuration". Building the Spool needs a C compiler, because `zstd` builds and statically links its C library. `libc` is used by `mitm-fs` for the no-replace rename, and `saphyr`, a YAML 1.2 reader, is used only by `mitm-spool` tests.
 
 ## Root CA
 
@@ -272,7 +294,7 @@ The macOS trust steps are untested: CI builds on macOS but does not run them. Ru
 
 ## Workspace layout
 
-Every crate has one layer. Wire crates know only bytes, the Domain_Core knows the Ports, Adapters implement Ports, and only the binary connects them. Only `mitm-http1`, `mitm-ports`, `mitm-record`, `mitm-ca`, `mitm-fs`, `mitm-clock`, `mitm-testkit`, `mitm-logger`, and `xtask` have code today. The other crates are empty placeholders until their specs are built.
+Every crate has one layer. Wire crates know only bytes, the Domain_Core knows the Ports, Adapters implement Ports, and only the binary connects them. Only `mitm-http1`, `mitm-ports`, `mitm-record`, `mitm-spool`, `mitm-ca`, `mitm-fs`, `mitm-clock`, `mitm-testkit`, `mitm-logger`, and `xtask` have code today. The other crates are empty placeholders until their specs are built.
 
 | Crate | Layer | Role |
 |---|---|---|

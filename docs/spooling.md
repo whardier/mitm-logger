@@ -2,22 +2,27 @@
 
 | Part | State | Delivered by |
 |---|---|---|
-| Everything on this page | Designed, not built | [spool](../.kiro/specs/mitm-logger-spool/design.md). `tasks.md` is drafted and no task has started. |
-| Starting the writer in `run`, SIGHUP rotation, shutdown hook | Built | spool task 13.2; see "Running with a Spool" below |
+| The Spool_Writer: layout, batching, atomic landing, Time_Buckets, the journal, Payload_Files, startup, compression, durability (`mitm-spool`) | Built | [spool](../.kiro/specs/mitm-logger-spool/design.md) |
+| Starting the writer in `run`, SIGHUP rotation, the shutdown hook | Built | spool, task 13.2; see "Running with a Spool" below |
 | Real Records fed into the spool | Planned | http-capture, ws-sse, http2 (requirements only) |
 
-**The rows above say what is built.** `mitm-logger run --spool-path <dir>` starts the writer today (see "Running with a Spool"); nothing feeds Records into it until a capture spec is built. The rest of this page is not yet rewritten from the code (spool task 15.7). The design may change before it is built. The sections below follow the [spool design](../.kiro/specs/mitm-logger-spool/design.md), and the rules a Consumer can rely on are in the spool spec's `requirements.md`. The file format is in [record-format.md](record-format.md), and the format rules for writers are in [spool-format.md](../.kiro/steering/project/spool-format.md).
+**The writer is built and nothing feeds it yet.** `mitm-logger run --spool-path <dir>` starts it, creates the Spool, and keeps a Journal_File, but no Capture_Engine exists, so no Batch_File is written by a running proxy. The writer is exercised by the tests of `mitm-spool` with synthetic Records. This page was rewritten from `crates/mitm-spool/src` and the `run` command. The rules a Consumer can rely on are in the spool spec's `requirements.md`. The file format is in [record-format.md](record-format.md), and the format rules for writers are in [spool-format.md](../.kiro/steering/project/spool-format.md).
 
 ## Running with a Spool
 
-Built (task 13.2), run against the debug binary:
+Run against the debug binary:
 
 ```sh
 mitm-logger ca init
 mitm-logger --spool-path /var/lib/mitm-logger/spool run
 ```
 
-After the CA load, `run` reads 16 bytes from `/dev/urandom` for the run id, starts the writer with the process id, and creates `lock`, `tmp/`, `ready/`, `journal/`, and one Journal_File named `<timestamp>_<pid>.log`. SIGHUP creates a newer Journal_File; the first one then receives nothing more. SIGINT or SIGTERM runs the `spool` shutdown hook, which finalizes the Batches, closes the Journal_File, and releases the lock, and the process exits with status 0 with `tmp/` empty. A Spool that cannot start exits with status 1. Without a Spool path none of this happens and no file is touched.
+After the CA load, `run` reads 16 bytes from `/dev/urandom` for the run id, starts the writer with the process id, and logs `spool writer started`. The Spool directory, `lock`, `tmp/`, `ready/`, and `journal/` are created with mode 0700 for directories and 0600 for files, and so is one Journal_File named `<timestamp>_<pid>.log`. The Spool directory itself is created when missing, but its parent is not: a missing parent exits with status 1 and names the parent.
+
+- SIGHUP creates a newer Journal_File, whose name carries a later timestamp. The older file then receives nothing more. The signal is logged at `info` as `SIGHUP received, rotating the journal`. Without a Spool path SIGHUP writes one `debug` entry and nothing else.
+- SIGINT or SIGTERM runs the `spool` shutdown hook, which finalizes the open Batches, closes the Journal_File, and releases the lock. The process then exits with status 0 and `tmp/` is empty.
+- A second `run` on the same Spool exits with status 1 and `another MITM_Logger process holds the lock of the spool <path>`. A Spool that cannot start exits with status 1 and logs `spool writer failed to start`.
+- A Spool value that fails validation exits with status 2 before the CA load. See [configuration.md](configuration.md).
 
 ## What the Spool is
 
@@ -55,7 +60,7 @@ A Batch opens when its first Element is appended. It is finalized by the first t
 
 The Batch_Byte_Limit is a finalization trigger, not a limit on what is captured. Capture is unbounded.
 
-The design runs one task per Batch_Key, fed by a dispatcher through an unbounded channel, plus one journal task. The relay never waits for the spool, and one Batch_Key does not queue behind another. Each task finishes a landing before it handles the next Record, which gives each key its rename order. Age is measured on a monotonic clock through the `Clock` Port, so the wall clock does not affect it.
+One dispatcher task routes each Record to one task per Batch_Key through unbounded channels, and one journal task owns every Journal_File and Landing_Manifest write. `SpoolHandle::append` only sends on a channel, so the relay never waits for the spool, and one Batch_Key does not queue behind another. Each Batch_Key task finishes a landing before it handles the next Record, which gives each key its rename order. Age is measured on a monotonic clock through the `Clock` Port (`Clock::sleep`), so the wall clock does not affect it. A Record that ends its Batch_Key is routed to the key's task, and the dispatcher then forgets the key.
 
 ## Atomic landing
 
@@ -83,7 +88,7 @@ flowchart TD
 
 A Batch_File goes into the Time_Bucket of its Finalize_Time, the clock reading taken just before the rename is issued. The Batch_Open_Time and the Capture_Times of its Records have no effect on the choice. Finalize_Times never decrease within a run.
 
-A Time_Bucket becomes a Sealed_Time_Bucket 5 seconds (the Seal_Grace_Period) after its minute ends. The writer is designed to place no file in a sealed bucket and never to recreate its directory, even after a Consumer removed it. It does this without a separate sealing check: if a clock reading is more than 1 second past the end of the selected minute, the Batch moves to the newer bucket, and each call is assumed to finish within 4 seconds. Together these keep every call within 5 seconds of its bucket's end. The guarantee holds while the clock does not go backwards and no call takes longer than 4 seconds. That lets a Consumer ingest and delete a whole Time_Bucket after the grace period without racing the proxy.
+A Time_Bucket becomes a Sealed_Time_Bucket 5 seconds (the Seal_Grace_Period) after its minute ends. The writer places no file in a sealed bucket and does not recreate its directory, even after a Consumer removed it, while the conditions below hold. It does this without a separate sealing check (`landing.rs`): a fresh clock reading is taken directly before every directory creation and every rename, and a reading more than 1 second past the end of the selected minute selects the newer bucket. Each call is assumed to finish within 4 seconds. Together these keep every call within 5 seconds of its bucket's end. The guarantee holds while the clock does not go backwards (the writer raises each reading to the latest one it has taken, so its own Finalize_Times never decrease) and no call takes longer than 4 seconds. That lets a Consumer ingest and delete a whole Time_Bucket after the grace period without racing the proxy.
 
 ## The journal
 
@@ -91,7 +96,8 @@ Each process run writes its own Journal_Files, named with a sortable start time 
 
 - One journal task owns every append. A line is appended only after the rename and the directory flushes, and only for a Batch that landed.
 - The journal is a hint. A file's presence in the Ready_Area, not a journal line, is what makes it complete. The journal is never flushed to stable storage per line, so after a power loss a Batch_File may exist without a line.
-- Rotation happens when a file holds at least one line and has reached 64 MiB or one hour of age. It is on by default and can be disabled. SIGHUP closes the current file and starts a new one, so an external tool such as logrotate can take over. The writer closes the handle of the old file before it creates the new one, so a newer Journal_File shows that the rotation or SIGHUP was handled.
+- Rotation happens when a file holds at least one line and has reached 64 MiB (`ROTATE_BYTES`) or one hour of monotonic age (`ROTATE_AGE`). It is on by default and `spool.journal_rotation = false` disables it. SIGHUP rotation works either way. SIGHUP closes the current file and starts a new one at once, so an external tool such as logrotate can take over. The writer closes the handle of the old file before it creates the new one, so a newer Journal_File shows that the rotation or SIGHUP was handled.
+- Each new name carries a timestamp later than every Journal_File name already in the directory and than the writer's own previous one, even when the clock has stepped back (`next_timestamp` adds one nanosecond to the latest). Files are created with mode 0600 and are never flushed to stable storage by the writer.
 - The journal records nothing about whether a Consumer read or deleted a file, and MITM_Logger imposes no retention on it.
 
 ### How a Consumer knows a journal is final
@@ -113,7 +119,7 @@ ready/api.example.com/http/20260101/12/01/20260101T120107.101010101Z_0123456789a
 
 #### Example: logrotate
 
-This is an example only. It was not tested against a built binary, because the spool is not built. The script is POSIX `sh`. It records the newest 26-character timestamp prefix, sends SIGHUP, and polls the Journal_Directory until a newer prefix appears, so the postrotate step ends only when the older file is final.
+The script was run against the built binary: `mitm-logger run --spool-path <dir>` was started, its Journal_File was renamed to `<name>.log.1`, and the script returned 0 once a newer `.log` file appeared, with the `.log.1` file untouched afterward. The `logrotate` stanza was not run, because `logrotate` is not installed on the machine that checked this page, so treat that stanza as untested. The script is POSIX `sh`, passes `sh -n`, and sends SIGHUP to every process named `mitm-logger`, so use it only where one such process runs. It records the newest 26-character timestamp prefix, sends SIGHUP, and polls the Journal_Directory until a newer prefix appears, so the postrotate step ends only when the older file is final.
 
 ```sh
 #!/bin/sh
@@ -153,21 +159,21 @@ exit 1
 
 `delaycompress` leaves the rotated file uncompressed for one cycle, so compression never touches a file the writer could still append to, even without the wait. The wait covers a tool that compresses, moves, or deletes at once.
 
-The rules for readers, with more examples, are in [spool-format.md](../.kiro/steering/project/spool-format.md). This section is designed, not built: it follows Requirement 9 criterion 19 of the spool spec and the "Journal task" and "Consumer contract for Journal_Files" sections of its design.
+The rules for readers, with more examples, are in [spool-format.md](../.kiro/steering/project/spool-format.md). This section is built and equals `crates/mitm-spool/src/journal.rs` (the finality rule is Requirement 9 criterion 19 of the spool spec).
 
-A Landing_Manifest, one per Batch in `tmp/`, lists every path the Batch has moved or is about to move into the Ready_Area. The failure cleanup and the startup collection both read it.
+A Landing_Manifest, one per Batch in `tmp/` and written by the journal task, lists every path the Batch has moved or is about to move into the Ready_Area, and exists until the Batch's Journal_Line has been appended. The failure cleanup and the startup collection both read it.
 
 ## Payload files
 
-A captured payload up to the Inline_Payload_Limit (1 MiB by default) is written inside its Element. A larger payload is kept in a Spill_File while it is captured, and then moved into the host's `payload/` directory as a Payload_File that holds exactly the captured bytes, with no encoding, framing, or compression. The Element holds `{encoding: "file", length, path}` with the path relative to the Spool path. Payload_Files are moved, with their directory flushed, before the Batch_File that references them lands. There is no limit on the size or number of Payload_Files. Removing unwanted large captures is the job of an external process.
+A captured payload up to the Inline_Payload_Limit (1 MiB by default) is written inside its Element. A larger payload is kept in a Spill_File while it is captured, and then moved into the host's `payload/` directory as a Payload_File that holds exactly the captured bytes, with no encoding, framing, or compression. The Element holds `{encoding: "file", length, path}` with the path relative to the Spool path. Payload_Files are moved by a no-replace rename, with their directory flushed, before the Element that names them is written, and so before the Batch_File that references them lands. There is no limit on the size or number of Payload_Files. Removing unwanted large captures is the job of an external process.
 
 ## Startup
 
-At startup the Spool_Writer, in order: creates the Spool, `tmp`, `ready`, and `journal` directories with mode 0700 when missing (never a directory above the Spool path); takes the advisory lock on `<spool>/lock` and fails when another process holds it; checks that `tmp` and `ready` share a filesystem; creates and deletes a check file; flushes the Spool directory, and its parent when startup created the Spool, so that a power loss cannot revert `tmp`, `ready`, `journal`, or `lock`; deletes every Ready_Area file that a Landing_Manifest names; deletes every Staging_File in `tmp/`; and creates the first Journal_File. Staging_Files left by an earlier process are never completed or moved. A startup failure exits with status 1 before any listener starts. The writer does not scan the Ready_Area.
+At startup the Spool_Writer, in order: creates the Spool, `tmp`, `ready`, and `journal` directories with mode 0700 when missing (never a directory above the Spool path); takes the advisory lock on `<spool>/lock` and fails when another process holds it; checks that `tmp` and `ready` share a filesystem; creates and deletes a check file; flushes the Spool directory, and its parent when startup created the Spool, so that a power loss cannot revert `tmp`, `ready`, `journal`, or `lock`; deletes every Ready_Area file that a Landing_Manifest names; deletes every Staging_File in `tmp/` except a Landing_Manifest whose collection failed, which stays for the next startup; and creates the first Journal_File. Staging_Files left by an earlier process are never completed or moved. A missing parent of the Spool path, an unavailable lock, a `tmp` and `ready` on different filesystems, and a check file that cannot be written each fail startup. A startup failure exits with status 1 before any listener starts. The writer does not scan the Ready_Area.
 
 ## Durability
 
-The design keeps the Ready_Area valid after an abrupt kill and after a power loss:
+The writer keeps the Ready_Area valid after an abrupt kill and after a power loss:
 
 - Every file is flushed to stable storage before its rename, with a full sync where a plain flush does not reach the device. On macOS, `std`'s `sync_all` issues `F_FULLFSYNC`.
 - After a rename, the Time_Bucket, each directory the landing created, and the parent of the highest one are flushed before the next Batch_File of the same Batch_Key is renamed.
@@ -188,7 +194,7 @@ After a Graceful_Shutdown, every open Batch is finalized and every Journal_Line 
 
 ## Settings
 
-All settings are planned, with the defaults of the design. None exists in the code today. [configuration.md](configuration.md) lists the settings that exist.
+All nine settings are built, with these defaults, and are validated by `SpoolConfig::validate` before the CA load. [configuration.md](configuration.md) gives the valid ranges.
 
 | Setting | Config_File key | Flag | Default |
 |---|---|---|---|
@@ -204,4 +210,4 @@ All settings are planned, with the defaults of the design. None exists in the co
 
 ## Compression
 
-With compression on, each Batch_File is one zstd frame with an 8 MiB window, no dictionary, and the extension `.yaml.zst`. The encoder flushes after every Element so no written Element stays in memory. A compression failure never falls back to an uncompressed write, and the extension is fixed for a run.
+With compression on, each Batch_File is one zstd frame at level 3 with an 8 MiB window, the content checksum on, no dictionary, and the extension `.yaml.zst`. The encoder flushes after every Element so no written Element stays in memory. A compression failure never falls back to an uncompressed write, and the extension is fixed for a run.

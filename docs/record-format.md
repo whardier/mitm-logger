@@ -2,12 +2,12 @@
 
 | Part | State | Delivered by |
 |---|---|---|
-| The YAML 1.2 Batch_File and the Element schema, version 1 | Designed, not built | [spool](../.kiro/specs/mitm-logger-spool/design.md), section "Element schema, version 1" |
+| The YAML 1.2 Batch_File and the Element schema, version 1 (`mitm-spool` `element.rs` and `yaml/`, `mitm-record`) | Built | [spool](../.kiro/specs/mitm-logger-spool/design.md), section "Element schema, version 1" |
 | Filling the `http_exchange`, `session_*` keys with real captures | Planned | [http-capture](../.kiro/specs/mitm-logger-http-capture/requirements.md) (requirements only) |
 | Filling the `ws_*` and `sse_*` keys | Planned | [ws-sse](../.kiro/specs/mitm-logger-ws-sse/requirements.md) (requirements only) |
-| HTTP/2 keys such as `stream_id` and `pushed` | Planned | [http2](../.kiro/specs/mitm-logger-http2/requirements.md) (requirements only) |
+| HTTP/2 keys such as `stream_id` and `pushed`: the writer emits them when a Record carries them, and no HTTP/2 capture exists | Planned | [http2](../.kiro/specs/mitm-logger-http2/requirements.md) (requirements only) |
 
-**No Batch_File is written yet.** This page is for the authors of a Consumer. The normative schema, with every key, its type, and whether it is required, is in the spool design. The reference Elements, one per kind, are in [spool-format.md](../.kiro/steering/project/spool-format.md). This page summarizes them and does not replace them. The design may change before it is built, and a change follows the schema version rule below.
+**The writer produces this format, and no running proxy produces it yet.** No Capture_Engine exists, so `mitm-logger run` writes no Batch_File. The `mitm-spool` tests write Batch_Files from synthetic Records and read them back with two independent YAML 1.2 readers. This page is for the authors of a Consumer. The normative schema, with every key, its type, and whether it is required, is in the spool design. The reference Elements, one per kind, are in [spool-format.md](../.kiro/steering/project/spool-format.md), and `crates/mitm-spool/tests/reference_elements.rs` checks that they equal what the code writes, byte for byte. This page summarizes them and does not replace them. A change follows the schema version rule below.
 
 ## Reading a Batch_File
 
@@ -23,14 +23,14 @@ These rules make the file read the same in every YAML 1.2 parser and keep every 
 
 - **Every string is a double-quoted scalar.** That covers header names and values, URLs, identifiers, timestamps, and payloads. Nothing depends on implicit type resolution, so a header value of `null`, `12`, or `~` stays a string.
 - **Only these scalars are not quoted:** a plain decimal integer from 0 to 9,007,199,254,740,991, and the plain words `true` and `false`.
-- **Escapes are a fixed set.** The double quote, the backslash, U+0000 to U+001F, U+007F to U+009F, U+2028, U+2029, U+FEFF, U+FFFE, and U+FFFF are escaped, and every other character is written as itself. A parser needs no special handling.
+- **Escapes are a fixed set.** The double quote, the backslash, U+0000 to U+001F, U+007F to U+009F, U+2028, U+2029, U+FEFF, U+FFFE, and U+FFFF are escaped, and every other character is written as itself. The escapes are the YAML 1.2 ones: `\"`, `\\`, `\0`, `\a`, `\b`, `\t`, `\n`, `\v`, `\f`, `\r`, `\e`, `\N` (U+0085), `\L` (U+2028), `\P` (U+2029), `\xHH` for the other controls, and `\uHHHH` for U+FEFF, U+FFFE, and U+FFFF, with uppercase hex. A parser needs no special handling.
 - **Keys are plain lowercase identifiers** of 1 to 64 characters, unique within their mapping, and never `y`, `n`, `yes`, `no`, `on`, `off`, `true`, `false`, or `null`.
 - **An absent value is an omitted key.** No Element holds a null. An empty string or an empty sequence means the value was present and empty.
 - **Timestamps** have one form, 26 characters: `YYYYMMDDTHHMMSS.NNNNNNNNNZ`, in UTC with nanoseconds.
 
 ## Envelope
 
-Every Element starts with the same keys, in this order:
+Every Element starts with these keys, in this order, where a key is present as the table says:
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -40,9 +40,10 @@ Every Element starts with the same keys, in this order:
 | `capture_time` | string | The Capture_Time |
 | `session_id` | string | The Session_Identifier, `<32 hex>-<16 hex>` |
 | `host` | text | The Normalized_Host |
-| `connection_id` | string | In `ws_*` and `sse_*` Elements |
-| `sequence` | integer | In `ws_*`, `sse_*`, and `session_*` Elements |
-| `exchange` | integer | In `http_exchange`, `ws_open`, and `sse_open` Elements: the Exchange_Number |
+| `connection_id` | string | In `ws_*` and `sse_*` Elements, and in `session_switch` when the switch is to a connection (written after the kind's own keys there) |
+| `sequence` | integer | In `ws_*`, `sse_*`, and `session_*` Elements, not in `http_exchange` |
+
+`http_exchange`, `ws_open`, and `sse_open` Elements then carry `exchange`, the Exchange_Number, as the first key of their kind-specific keys.
 
 `connection_id` identifies one WebSocket connection or SSE_Stream, and `sequence` counts from 0 within it. A Consumer can detect a lost Record from a gap in the sequence. Gaps are expected after a failed write, and the Consumer handles them.
 
@@ -86,9 +87,9 @@ request_headers:
 
 | Kind | One Record for | Main keys beyond the envelope |
 |---|---|---|
-| `http_exchange` | One request and its response | `protocol`, `method`, `url`, `request_headers`, `request_body`, `status`, `response_headers`, `response_body`, body decoding flags, `elapsed_ms`, `error` |
+| `http_exchange` | One request and its response | `protocol`, `method`, `url`, `request_headers`, `request_body`, `status`, `response_headers`, `response_body`, body decoding flags, `elapsed_ms`, `error`, and for HTTP/2 `stream_id`, `pushed`, `pushed_by_stream_id` |
 | `ws_open` | A WebSocket handshake | `url`, `request_headers`, `status`, `response_headers` |
-| `ws_message` | One complete Data_Message | `direction`, `opcode`, `payload`, `inflated`, `inflate_failed` |
+| `ws_message` | One complete Data_Message | `direction`, `opcode`, `payload`, `inflated`, `inflate_failed`, and when decoded, `decoded` and `decoded_format` |
 | `ws_close` | The end of a WebSocket connection | `message_count`, `close_frames`, `end_reason` |
 | `sse_open` | The start of an SSE_Stream | The response head, `body_codings` |
 | `sse_event` | One SSE_Event | `payload` |

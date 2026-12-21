@@ -89,8 +89,7 @@ mitm-logger: invalid setting spool.session_batching = "x": must be per-host or p
 
 Each exits with status 2. A boolean flag that is not `true` or `false` (`--compression maybe`) is rejected by the command-line parser, also with status 2. `--batch-record-limit -5` is accepted by the parser, so that validation reports the value. With no Spool path, `Settings` holds no Spool configuration: there is no Spool and nothing is written.
 
-Spool settings are read, merged, and validated today, through `mitm_spool::SpoolConfig::validate`. `run` does not start the Spool writer yet, so a Spool path creates no directory or file until the spool spec wires it (task 13.2). The booleans take an explicit value (`--batching false`). Every spool value is validated even when no Spool path is set, and even when a flag overrides a Config_File value, so an invalid value exits with status 2 on every command, including `ca fingerprint`.
-
+Spool settings are read, merged, and validated through `mitm_spool::SpoolConfig::validate`, and `run` starts the Spool writer from them when a Spool path is set. The booleans take an explicit value (`--batching false`). Every spool value is validated even when no Spool path is set, and even when a flag overrides a Config_File value, so an invalid value exits with status 2 on every command, including `ca fingerprint`. `--inline-payload-limit 0` is valid. A Config_File with `[spool]` keys looks like the example above, and `spool.path` there follows the same rule as the flag.
 
 ## Exit statuses
 
@@ -119,7 +118,7 @@ JSON format, one object per line, with the fields under `fields`:
 {"timestamp":"2026-12-20T19:10:25.211960Z","level":"INFO","fields":{"message":"shutdown started","signal":"Terminate"},"target":"mitm_logger::shutdown"}
 ```
 
-Today the process writes these entries at `info` level (with a Spool path, also `spool writer started` with `spool_path`, and `SIGHUP received, rotating the journal`): `ca loaded` with the `ca_fingerprint` and `ca_path` fields when `run` has loaded the CA, and `shutdown started` with the `signal` field (`Interrupt` or `Terminate`). A second signal during shutdown writes one `warn` entry. With `log.level = "warn"` a normal `run` writes nothing.
+Today the process writes these entries at `info` level: `ca loaded` with the `ca_fingerprint` and `ca_path` fields when `run` has loaded the CA, `spool writer started` (with `spool_path`) and `SIGHUP received, rotating the journal`, both only when a Spool path is set, and `shutdown started` with the `signal` field (`Interrupt` or `Terminate`). A failed Spool start writes `spool writer failed to start` at `error`, with `spool_path` and `error`. Without a Spool path, SIGHUP writes `SIGHUP received, no spool to rotate` at `debug`. A second signal during shutdown writes one `warn` entry. With `log.level = "warn"` a normal `run` writes nothing.
 
 A CA private key, a header in the Redacted_Header_Names, and a captured payload are never logged. Code that handles such a value wraps it in a `Secret`, whose `Debug` and `Display` output never reveals the content.
 
@@ -127,7 +126,7 @@ A CA private key, a header in the Redacted_Header_Names, and a captured payload 
 
 `run` installs handlers for SIGINT and SIGTERM. The first one starts a Graceful_Shutdown: the registered hooks run in registration order and the process exits with status 0. A second signal while the hooks run drops them, writes a `warn` entry, and exits with status 130. With a Spool path, `run` registers one hook, `spool`, that finalizes the Spool (see [spooling.md](spooling.md)); without one no hook is registered and a shutdown completes at once.
 
-`run` also handles SIGHUP outside the shutdown signals. It never starts a shutdown. With a Spool path it closes the current Journal_File and starts a new one, and the newer file shows that the signal was handled. Without a Spool path it writes a `debug` entry only. `run` starts the Spool writer after the CA load and before anything else; a `StartupError` is logged as `spool writer failed to start` and exits with status 1.
+`run` also handles SIGHUP outside the shutdown signals. It never starts a shutdown. With a Spool path it closes the current Journal_File and starts a new one, and the newer file shows that the signal was handled. Without a Spool path it writes a `debug` entry only. `run` starts the Spool writer right after the CA load; a `StartupError` is logged as `spool writer failed to start` and exits with status 1. The run id comes from 16 bytes of `/dev/urandom`, and a failure to read it exits with status 1.
 
 ## Planned settings
 
